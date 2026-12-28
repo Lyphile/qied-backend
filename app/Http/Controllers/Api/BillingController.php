@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\ChildModel;
 use App\Models\PaymentModel;
+use App\Models\PaymentHistoryModel;
 use App\Models\NotificationModel;
 use App\Services\GeneratorCode;
+use App\Services\ParentNotificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -15,24 +17,122 @@ class BillingController extends Controller {
     {
         $today = now();
 
-        return PaymentModel::where(function ($query) use ($today) {
-            // Tagihan harian hanya berlaku pada hari ketika tagihan dibuat.
-            $query->whereNull('due_date')
-                ->whereDate('created_at', $today->toDateString());
-        })->orWhere(function ($query) use ($today) {
-            // Tagihan bulanan aktif selama bulan pada tanggal tenggatnya.
-            $query->whereNotNull('due_date')
-                ->whereYear('due_date', $today->year)
-                ->whereMonth('due_date', $today->month);
+        return PaymentModel::where(function ($activePayments) use ($today) {
+            $activePayments->where(function ($query) use ($today) {
+                // Tagihan harian hanya berlaku pada hari ketika tagihan dibuat.
+                $query->whereNull('due_date')
+                    ->whereDate('created_at', $today->toDateString());
+            })->orWhere(function ($query) use ($today) {
+                // Tagihan bulanan aktif selama bulan pada tanggal tenggatnya.
+                $query->whereNotNull('due_date')
+                    ->where(function ($monthly) use ($today) {
+                        $monthly->where(function ($dueDate) use ($today) {
+                            $dueDate->whereYear('due_date', $today->year)
+                                ->whereMonth('due_date', $today->month);
+                        })->orWhere(function ($createdDate) use ($today) {
+                            $createdDate->whereYear('created_at', $today->year)
+                                ->whereMonth('created_at', $today->month);
+                        });
+                    });
+                })->orWhere('payment_category', 'initial_fee');
         });
     }
 
     public function children() {
         return response()->json(
-            ChildModel::with(['program', 'parent'])
+            ChildModel::with(['program', 'health', 'parent', 'pickup'])
+                ->withExists([
+                    'payments as initial_fee_paid_from_payment' => fn ($query) => $query
+                        ->where('payment_category', 'initial_fee')
+                        ->where('status', 'paid'),
+                ])
                 ->orderBy('child_name')
                 ->get()
         );
+    }
+
+    public function transactionEntries()
+    {
+        $payments = $this->activePaymentsQuery()
+            ->with(['child.parent', 'child.program'])
+            ->get();
+        $paymentsByCode = $payments->keyBy('payment_code');
+
+        if ($paymentsByCode->isEmpty()) {
+            return response()->json(['data' => []]);
+        }
+
+        $histories = PaymentHistoryModel::with(['child.parent', 'child.program'])
+            ->whereIn('payment_code', $paymentsByCode->keys())
+            ->whereNotNull('submitted_at')
+            ->latest('submitted_at')
+            ->get();
+        $historyPaymentCodes = $histories->pluck('payment_code')->unique();
+        $entries = $histories
+            ->map(fn ($history) => $this->transactionHistoryData(
+                $history,
+                $paymentsByCode->get($history->payment_code),
+            ))
+            ->all();
+
+        foreach ($payments->whereNotIn('payment_code', $historyPaymentCodes) as $payment) {
+            $entry = $payment->toArray();
+            $entry['transaction_id'] = null;
+            $entries[] = $entry;
+        }
+
+        usort($entries, function (array $first, array $second): int {
+            $firstDate = strtotime(
+                (string) ($first['payment_submitted_at'] ?? $first['created_at'] ?? ''),
+            ) ?: 0;
+            $secondDate = strtotime(
+                (string) ($second['payment_submitted_at'] ?? $second['created_at'] ?? ''),
+            ) ?: 0;
+
+            return $secondDate <=> $firstDate;
+        });
+
+        return response()->json(['data' => $entries]);
+    }
+
+    public function transactionEntry(PaymentHistoryModel $history)
+    {
+        $payment = PaymentModel::with(['child.parent', 'child.program'])
+            ->findOrFail($history->payment_code);
+        $history->load(['child.parent', 'child.program']);
+
+        return response()->json($this->transactionHistoryData($history, $payment));
+    }
+
+    private function transactionHistoryData(
+        PaymentHistoryModel $history,
+        PaymentModel $payment,
+    ): array {
+        $entry = $payment->toArray();
+        $entry['transaction_id'] = $history->getKey();
+        $entry['status'] = $history->status;
+        $entry['payment_category'] = $history->payment_category
+            ?: ($payment->payment_category ?: 'billing');
+        $entry['nominal'] = $history->nominal ?? $payment->nominal;
+        $entry['payment_method'] = $history->payment_method;
+        $entry['payment_proof'] = $history->payment_proof;
+        $entry['payment_type'] = $history->payment_type;
+        $entry['installment_number'] = $history->installment_number;
+        $entry['installment_count'] = $history->installment_count;
+        $entry['billing_period'] = $history->billing_period ?? $payment->billing_period;
+        $entry['due_date'] = $history->due_date ?? $payment->due_date;
+        $entry['description'] = $history->billing_snapshot ?: $payment->description;
+        $entry['payment_submitted_at'] = $history->submitted_at;
+        $entry['paid_at'] = $history->status === 'paid' ? $history->verified_at : null;
+        $entry['rejected_at'] = $history->status === 'rejected' ? $history->verified_at : null;
+        $entry['rejection_reason'] = $history->rejection_reason;
+        $entry['updated_at'] = $history->updated_at;
+
+        if ($history->child !== null) {
+            $entry['child'] = $history->child->toArray();
+        }
+
+        return $entry;
     }
 
     public function dashboard() {
@@ -43,20 +143,18 @@ class BillingController extends Controller {
             ->whereBetween('paid_at', [$startOfMonth, $endOfMonth]);
 
         return response()->json([
-            // Di UI, transaksi baru berstatus unpaid juga ditampilkan sebagai Menunggu.
-            'waiting_verification' => (clone $activePayments)->whereIn('status', [
-                'unpaid',
-                'waiting_verification',
-            ])->count(),
-            // Semua transaksi yang belum diterima pegawai masih termasuk belum dibayar.
-            // Karena itu status menunggu, unpaid, dan ditolak dihitung di kartu ini.
+            'waiting_verification' => (clone $activePayments)
+                ->where('status', 'waiting_verification')->count(),
             'unpaid' => (clone $activePayments)->whereIn('status', [
                 'unpaid',
-                'waiting_verification',
                 'rejected',
             ])->count(),
             'paid_month' => (clone $paidThisMonth)->count(),
-            'paid_total' => (float) (clone $paidThisMonth)->sum('nominal'),
+            'paid_total' => (int) round(
+                (float) (clone $paidThisMonth)->sum(
+                    DB::raw('CAST(nominal AS DECIMAL(15,2))')
+                )
+            ),
             'latest_transactions' => $this->activePaymentsQuery()->with('child')
                 ->latest()->limit(5)->get(),
         ]);
@@ -74,9 +172,16 @@ class BillingController extends Controller {
                         ->whereDate('created_at', $today->toDateString());
                 })->orWhere(function ($query) use ($today) {
                     $query->whereNotNull('due_date')
-                        ->whereYear('due_date', $today->year)
-                        ->whereMonth('due_date', $today->month);
-                });
+                        ->where(function ($monthly) use ($today) {
+                            $monthly->where(function ($dueDate) use ($today) {
+                                $dueDate->whereYear('due_date', $today->year)
+                                    ->whereMonth('due_date', $today->month);
+                            })->orWhere(function ($createdDate) use ($today) {
+                                $createdDate->whereYear('created_at', $today->year)
+                                    ->whereMonth('created_at', $today->month);
+                            });
+                        });
+                })->orWhere('payment_category', 'initial_fee');
             });
         }
 
@@ -102,24 +207,35 @@ class BillingController extends Controller {
         return response()->json($payment->load(['child.parent', 'child.program']));
     }
 
+    public function installments(PaymentModel $payment) {
+        return response()->json([
+            'data' => PaymentHistoryModel::where('payment_code', $payment->payment_code)
+                ->whereIn('status', ['waiting_verification', 'paid', 'rejected'])
+                ->orderBy('installment_number')
+                ->orderByDesc('submitted_at')
+                ->get(),
+        ]);
+    }
+
     public function store(Request $request) {
         $validated = $request->validate([
             'child_code' => ['required', 'string', 'exists:child,child_code'],
             'nominal' => ['required', 'numeric', 'min:0'],
             'billing_period' => ['nullable', 'string', 'max:100'],
             'due_date' => ['nullable', 'date'],
-            'due_time' => ['nullable', 'string', 'max:20'],
-            'due_time' => ['nullable', 'string', 'max:20'],
+            'due_time' => ['nullable', 'date_format:H:i'],
             'description' => ['nullable', 'string'],
         ]);
 
         $payment = DB::transaction(function () use ($validated, $request) {
             $validated['status'] = 'unpaid';
+            $validated['payment_category'] = 'billing';
             $validated['is_pay'] = false;
             $validated['is_pending'] = false;
             $validated['created_by_employee_code'] = $request->user()->employee_code;
 
             $payment = PaymentModel::where('child_code', $validated['child_code'])
+                ->where('payment_category', 'billing')
                 ->whereIn('status', ['unpaid', 'rejected'])
                 ->latest()
                 ->first();
@@ -133,7 +249,219 @@ class BillingController extends Controller {
             return PaymentModel::create($validated);
         });
 
-        return response()->json($payment->load('child'), 201);
+        $payment->load('child');
+        $childName = ParentNotificationService::firstName($payment->child?->child_name);
+        ParentNotificationService::personal(
+            $payment->child,
+            "Tagihan {$childName} telah dibuat",
+            'Silakan periksa detail tagihan dan lakukan pembayaran.',
+            'billing',
+        );
+
+        return response()->json($payment, 201);
+    }
+
+    public function destroy(PaymentModel $payment) {
+        DB::transaction(function () use ($payment) {
+            PaymentHistoryModel::where('payment_code', $payment->payment_code)->delete();
+            $payment->delete();
+        });
+
+        return response()->json(['message' => 'Tagihan berhasil dihapus.']);
+    }
+
+    public function approveTransaction(PaymentHistoryModel $history)
+    {
+        if ($history->status !== 'waiting_verification') {
+            return response()->json(['message' => 'Pembayaran tidak menunggu verifikasi.'], 422);
+        }
+
+        $payment = PaymentModel::whereKey($history->payment_code)->firstOrFail();
+        $description = json_decode($payment->description ?? '{}', true);
+        if (!is_array($description)) {
+            $description = [];
+        }
+
+        $installments = is_array($description['installments'] ?? null)
+            ? $description['installments']
+            : [];
+        $installmentCount = (int) $history->installment_count;
+        $installmentNumber = (int) $history->installment_number;
+        $isInstallment = $history->payment_type === 'installment'
+            && $installmentCount > 1
+            && $installmentNumber > 0
+            && $installmentNumber <= $installmentCount;
+        if ($history->payment_type === 'installment' && !$isInstallment) {
+            return response()->json(['message' => 'Data cicilan tidak valid.'], 422);
+        }
+
+        if ($isInstallment) {
+            while (count($installments) < $installmentCount) {
+                $index = count($installments) + 1;
+                $installments[] = ['number' => $index, 'status' => 'waiting'];
+            }
+            $installments[$installmentNumber - 1]['status'] = 'paid';
+            $installments[$installmentNumber - 1]['paid_at'] = now()->toDateTimeString();
+            $description['installments'] = array_values($installments);
+            $description['current_installment'] = $installmentNumber;
+            $description['installment_count'] = $installmentCount;
+            $allInstallmentsPaid = collect($installments)
+                ->take($installmentCount)
+                ->every(fn ($item) => ($item['status'] ?? null) === 'paid');
+        } else {
+            $allInstallmentsPaid = true;
+        }
+
+        $category = $history->payment_category
+            ?: ($payment->payment_category ?: 'billing');
+        $initialFeeFullyPaid = $category === 'initial_fee'
+            && (!$isInstallment || $allInstallmentsPaid);
+        $verifiedAt = now();
+
+        DB::transaction(function () use (
+            $history,
+            $payment,
+            $description,
+            $category,
+            $isInstallment,
+            $allInstallmentsPaid,
+            $initialFeeFullyPaid,
+            $verifiedAt,
+        ): void {
+            $history->update([
+                'status' => 'paid',
+                'verified_at' => $verifiedAt,
+                'rejection_reason' => null,
+            ]);
+            $payment->update([
+                'status' => $category === 'initial_fee' && $isInstallment && !$allInstallmentsPaid
+                    ? 'unpaid'
+                    : 'paid',
+                'is_pay' => !$isInstallment || $allInstallmentsPaid,
+                'is_pending' => false,
+                'paid_at' => $isInstallment && !$allInstallmentsPaid
+                    ? null
+                    : $verifiedAt,
+                'rejection_reason' => null,
+                'rejected_at' => null,
+                'description' => json_encode($description),
+            ]);
+
+            if ($initialFeeFullyPaid) {
+                ChildModel::where('child_code', $payment->child_code)
+                    ->update(['initial_fee_paid' => true]);
+
+                $billingPayments = PaymentModel::where('child_code', $payment->child_code)
+                    ->where('payment_category', 'billing')
+                    ->whereIn('status', ['unpaid', 'rejected'])
+                    ->get();
+
+                foreach ($billingPayments as $billingPayment) {
+                    $billingDescription = json_decode(
+                        $billingPayment->description ?? '{}',
+                        true,
+                    );
+                    if (!is_array($billingDescription)) {
+                        continue;
+                    }
+
+                    $initialFeeAmount = (int) ($billingDescription['initial_fee_amount'] ?? 0);
+                    if ($initialFeeAmount <= 0) {
+                        continue;
+                    }
+
+                    $billingPayment->update([
+                        'nominal' => max(
+                            0,
+                            (int) $billingPayment->nominal - $initialFeeAmount,
+                        ),
+                        'description' => json_encode(array_merge(
+                            $billingDescription,
+                            ['initial_fee_amount' => 0],
+                        )),
+                    ]);
+                }
+            }
+        });
+
+        $payment->refresh()->load('child');
+        $childName = ParentNotificationService::firstName($payment->child?->child_name);
+        ParentNotificationService::personal(
+            $payment->child,
+            "Pembayaran tagihan {$childName} diterima",
+            "Pembayaran tagihan untuk {$childName} berhasil dikonfirmasi. Terima kasih telah melakukan pembayaran.",
+            'payment',
+        );
+
+        return response()->json(['message' => 'Pembayaran berhasil diterima.', 'data' => $payment]);
+    }
+
+    public function rejectTransaction(Request $request, PaymentHistoryModel $history)
+    {
+        $validated = $request->validate([
+            'rejection_reason' => ['required', 'string', 'max:1000'],
+        ]);
+
+        if ($history->status !== 'waiting_verification') {
+            return response()->json(['message' => 'Pembayaran tidak menunggu verifikasi.'], 422);
+        }
+
+        return $this->rejectIncomingPayment($history, $validated['rejection_reason']);
+    }
+
+    private function rejectIncomingPayment(
+        PaymentHistoryModel $history,
+        string $rejectionReason,
+    ) {
+        $payment = PaymentModel::whereKey($history->payment_code)->firstOrFail();
+        $description = json_decode($payment->description ?? '{}', true);
+        if (!is_array($description)) {
+            $description = [];
+        }
+
+        $installmentNumber = (int) $history->installment_number;
+        $installments = is_array($description['installments'] ?? null)
+            ? $description['installments']
+            : [];
+        if ($installmentNumber > 0 && isset($installments[$installmentNumber - 1])) {
+            $installments[$installmentNumber - 1]['status'] = 'rejected';
+            $description['installments'] = array_values($installments);
+        }
+
+        $verifiedAt = now();
+        DB::transaction(function () use (
+            $history,
+            $payment,
+            $description,
+            $rejectionReason,
+            $verifiedAt,
+        ): void {
+            $history->update([
+                'status' => 'rejected',
+                'rejection_reason' => $rejectionReason,
+                'verified_at' => $verifiedAt,
+            ]);
+            $payment->update([
+                'status' => 'rejected',
+                'is_pay' => false,
+                'is_pending' => false,
+                'rejection_reason' => $rejectionReason,
+                'rejected_at' => $verifiedAt,
+                'description' => json_encode($description),
+            ]);
+        });
+
+        $payment->refresh()->load('child');
+        if ($payment->child?->parent_code) {
+            ParentNotificationService::personal(
+                $payment->child,
+                'Pembayaran tagihan ' . ParentNotificationService::firstName($payment->child->child_name) . ' ditolak',
+                $rejectionReason,
+                'payment',
+            );
+        }
+
+        return response()->json(['message' => 'Pembayaran berhasil ditolak.', 'data' => $payment]);
     }
 
     public function approve(PaymentModel $payment) {
@@ -141,14 +469,109 @@ class BillingController extends Controller {
             return response()->json(['message' => 'Pembayaran belum menunggu verifikasi.'], 422);
         }
 
-        $payment->update([
-            'status' => 'paid',
-            'is_pay' => true,
-            'is_pending' => false,
-            'paid_at' => now(),
-            'rejection_reason' => null,
-            'rejected_at' => null,
-        ]);
+        $history = PaymentHistoryModel::where('payment_code', $payment->payment_code)
+            ->where('status', 'waiting_verification')
+            ->latest('submitted_at')
+            ->first();
+        if ($history !== null) {
+            return $this->approveTransaction($history);
+        }
+
+        $description = json_decode($payment->description ?? '{}', true);
+        if (!is_array($description)) {
+            $description = [];
+        }
+        $installments = is_array($description['installments'] ?? null) ? $description['installments'] : [];
+        $currentInstallment = (int) ($description['current_installment'] ?? 0);
+        if ($currentInstallment > 0 && isset($installments[$currentInstallment - 1])) {
+            $installments[$currentInstallment - 1]['status'] = 'paid';
+            $installments[$currentInstallment - 1]['paid_at'] = now()->toDateTimeString();
+            $description['installments'] = array_values($installments);
+        }
+        $hasInstallments = count($installments) > 1;
+        $allInstallmentsPaid = $hasInstallments && collect($installments)->every(fn ($item) => ($item['status'] ?? null) === 'paid');
+        $initialFeeFullyPaid = $payment->payment_category === 'initial_fee'
+            && (!$hasInstallments || $allInstallmentsPaid);
+
+        DB::transaction(function () use (
+            $payment,
+            $description,
+            $hasInstallments,
+            $allInstallmentsPaid,
+            $initialFeeFullyPaid,
+        ): void {
+            $payment->update([
+                'status' => $payment->payment_category === 'initial_fee'
+                    && $hasInstallments
+                    && !$allInstallmentsPaid
+                    ? 'unpaid'
+                    : 'paid',
+                'is_pay' => !$hasInstallments || $allInstallmentsPaid,
+                'is_pending' => false,
+                'paid_at' => $payment->payment_category === 'initial_fee'
+                    && $hasInstallments
+                    && !$allInstallmentsPaid
+                    ? null
+                    : now(),
+                'rejection_reason' => null,
+                'rejected_at' => null,
+                'description' => json_encode($description),
+            ]);
+
+            if ($initialFeeFullyPaid) {
+                ChildModel::where('child_code', $payment->child_code)
+                    ->update(['initial_fee_paid' => true]);
+
+                $billingPayments = PaymentModel::where('child_code', $payment->child_code)
+                    ->where('payment_category', 'billing')
+                    ->whereIn('status', ['unpaid', 'rejected'])
+                    ->get();
+
+                foreach ($billingPayments as $billingPayment) {
+                    $billingDescription = json_decode(
+                        $billingPayment->description ?? '{}',
+                        true,
+                    );
+                    if (!is_array($billingDescription)) {
+                        continue;
+                    }
+
+                    $initialFeeAmount = (int) ($billingDescription['initial_fee_amount'] ?? 0);
+                    if ($initialFeeAmount <= 0) {
+                        continue;
+                    }
+
+                    $billingPayment->update([
+                        'nominal' => max(
+                            0,
+                            (int) $billingPayment->nominal - $initialFeeAmount,
+                        ),
+                        'description' => json_encode(array_merge(
+                            $billingDescription,
+                            ['initial_fee_amount' => 0],
+                        )),
+                    ]);
+                }
+            }
+
+            $history = PaymentHistoryModel::where('payment_code', $payment->payment_code)
+                ->where('status', 'waiting_verification')
+                ->latest()
+                ->first();
+            $history?->update([
+                'status' => 'paid',
+                'verified_at' => now(),
+            ]);
+        });
+
+        $payment->load('child');
+        $childName = ParentNotificationService::firstName($payment->child?->child_name);
+        ParentNotificationService::personal(
+            $payment->child,
+            "Pembayaran tagihan {$childName} diterima",
+            "Pembayaran tagihan untuk {$childName} berhasil dikonfirmasi. Terima kasih telah melakukan pembayaran.",
+            'payment',
+        );
 
         return response()->json(['message' => 'Pembayaran berhasil diterima.', 'data' => $payment]);
     }
@@ -158,22 +581,52 @@ class BillingController extends Controller {
             'rejection_reason' => ['required', 'string', 'max:1000'],
         ]);
 
+        $history = PaymentHistoryModel::where('payment_code', $payment->payment_code)
+            ->where('status', 'waiting_verification')
+            ->latest('submitted_at')
+            ->first();
+        if ($history !== null) {
+            return $this->rejectIncomingPayment($history, $validated['rejection_reason']);
+        }
+
+        $description = json_decode($payment->description ?? '{}', true);
+        if (!is_array($description)) {
+            $description = [];
+        }
+        $installments = is_array($description['installments'] ?? null) ? $description['installments'] : [];
+        $currentInstallment = (int) ($description['current_installment'] ?? 0);
+        if ($currentInstallment > 0 && isset($installments[$currentInstallment - 1])) {
+            $installments[$currentInstallment - 1]['status'] = 'rejected';
+            $description['installments'] = array_values($installments);
+        }
+
         $payment->update([
             'status' => 'rejected',
             'is_pay' => false,
             'is_pending' => false,
             'rejection_reason' => $validated['rejection_reason'],
             'rejected_at' => now(),
+            'description' => json_encode($description),
+        ]);
+
+        $history = PaymentHistoryModel::where('payment_code', $payment->payment_code)
+            ->where('status', 'waiting_verification')
+            ->latest()
+            ->first();
+        $history?->update([
+            'status' => 'rejected',
+            'rejection_reason' => $validated['rejection_reason'],
+            'verified_at' => now(),
         ]);
 
         $payment->load('child');
         if ($payment->child?->parent_code) {
-            NotificationModel::create([
-                'parent_code' => $payment->child->parent_code,
-                'title' => 'Pembayaran Ditolak',
-                'message' => 'Pembayaran tagihan anak ditolak. Alasan: ' . $validated['rejection_reason'],
-                'type' => 'payment',
-            ]);
+            ParentNotificationService::personal(
+                $payment->child,
+                'Pembayaran tagihan ' . ParentNotificationService::firstName($payment->child->child_name) . ' ditolak',
+                $validated['rejection_reason'],
+                'payment',
+            );
         }
 
         return response()->json(['message' => 'Pembayaran berhasil ditolak.', 'data' => $payment]);
@@ -194,6 +647,9 @@ class BillingController extends Controller {
             $query->where('created_at', '>=', now()->subDays($days));
         }
         $payments = $query->get();
+        if ($request->filled('child_code')) {
+            $payments = $payments->where('child_code', $request->string('child_code')->toString())->values();
+        }
 
         if (strtoupper($request->string('format')->toString()) === 'PDF') {
             return response($this->buildPdfReport($payments), 200, [

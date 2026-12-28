@@ -15,6 +15,8 @@ class FoodRecordController extends Controller
             'date' => ['nullable', 'date'],
         ]);
 
+        $date = $validated['date'] ?? today()->toDateString();
+
         $records = FoodRecordModel::with('child')
             ->whereHas('child', function ($query) use ($request) {
                 $query->where('parent_code', $request->user()->parent_code);
@@ -22,10 +24,9 @@ class FoodRecordController extends Controller
             ->when($validated['child_code'] ?? null, function ($query, $childCode) {
                 $query->where('child_code', $childCode);
             })
-            ->when($validated['date'] ?? null, function ($query, $date) {
-                $query->whereDate('record_date', $date);
-            })
+            ->whereDate('record_date', $date)
             ->orderByDesc('record_date')
+            ->orderByDesc('id')
             ->get();
 
         return response()->json($records);

@@ -17,6 +17,8 @@ class FoodRecordModel extends Model
         'record_date',
         'category',
         'menu',
+        'vegetable',
+        'rice',
         'status',
         'notes',
         'photo',

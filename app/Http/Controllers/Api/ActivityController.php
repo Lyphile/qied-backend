@@ -10,9 +10,15 @@ class ActivityController extends Controller
 {
     public function index(Request $request)
     {
+        ActivityModel::where('category', 'Kegiatan')
+            ->whereDate('activity_date', '<', today()->toDateString())
+            ->delete();
+
         $validated = $request->validate([
             'child_code' => ['nullable', 'string'],
             'date' => ['nullable', 'date'],
+            'year' => ['nullable', 'integer', 'between:2020,2100'],
+            'month' => ['nullable', 'integer', 'between:1,12'],
         ]);
 
         $activities = ActivityModel::with('child')
@@ -24,6 +30,12 @@ class ActivityController extends Controller
             })
             ->when($validated['date'] ?? null, function ($query, $date) {
                 $query->whereDate('activity_date', $date);
+            })
+            ->when($validated['year'] ?? null, function ($query, $year) {
+                $query->whereYear('activity_date', $year);
+            })
+            ->when($validated['month'] ?? null, function ($query, $month) {
+                $query->whereMonth('activity_date', $month);
             })
             ->orderBy('activity_date')
             ->orderBy('start_time')

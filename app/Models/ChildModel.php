@@ -25,6 +25,10 @@ class ChildModel extends Model {
         return $this->hasMany(HealthRecordModel::class, 'child_code', 'child_code');
     }
 
+    public function healthMedications(): HasMany {
+        return $this->hasMany(HealthMedicationModel::class, 'child_code', 'child_code');
+    }
+
     public function pickup(): HasMany {
         return $this->hasMany(PickupModel::class,'child_code');
     }
@@ -45,6 +49,7 @@ class ChildModel extends Model {
         'child_code',
         'parent_code',
         'child_name',
+        'initial_fee_paid',
         'gender',
         'born_date',
         'birth_certificate',
@@ -58,6 +63,7 @@ class ChildModel extends Model {
     protected function casts(): array {
         return [
             'born_date' => 'date',
+            'initial_fee_paid' => 'boolean',
             'birth_certificate' => 'string',
             'family_card' => 'string',
             'photo' => 'string',

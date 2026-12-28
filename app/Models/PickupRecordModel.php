@@ -12,7 +12,7 @@ class PickupRecordModel extends Model {
     protected $table = 'pickup_record';
 
     protected $fillable = [
-        'pickup_code', 'child_code', 'pickup_date', 'status',
+        'pickup_code', 'child_code', 'group_code', 'pickup_date', 'status',
         'picked_up_at', 'verified_by_employee_code'
     ];
 
@@ -31,3 +31,4 @@ class PickupRecordModel extends Model {
         return $this->belongsTo(ChildModel::class, 'child_code', 'child_code');
     }
 }
+

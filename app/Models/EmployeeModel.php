@@ -17,7 +17,7 @@ class EmployeeModel extends Authenticatable {
 
     protected $fillable = [
         'employee_code', 'name', 'email', 'phone', 'password', 'role', 'is_active',
-        'birth_date', 'gender', 'photo', 'email_verified_at', 'two_factor_enabled',
+        'birth_date', 'gender', 'experience_description', 'photo', 'email_verified_at', 'two_factor_enabled',
         'notification_preferences'
     ];
 

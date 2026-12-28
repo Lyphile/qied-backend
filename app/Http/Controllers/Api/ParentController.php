@@ -84,6 +84,12 @@ class ParentController extends Controller
         return response()->json(['message' => 'Semua perangkat berhasil dikeluarkan.']);
     }
 
+    public function logout(Request $request)
+    {
+        $request->user()->currentAccessToken()?->delete();
+        return response()->json(['message' => 'Berhasil keluar dari perangkat ini.']);
+    }
+
     public function security(Request $request)
     {
         $parent = $request->user();
@@ -91,7 +97,32 @@ class ParentController extends Controller
             'email_verified' => $parent->email_verified_at !== null,
             'phone_verified' => $parent->phone_verified_at !== null,
             'two_factor_enabled' => (bool) $parent->two_factor_enabled,
+            'security_question' => $parent->security_question,
+            'security_question_enabled' => filled($parent->security_question) &&
+                filled($parent->security_answer),
         ]);
+    }
+
+    public function setSecurityQuestion(Request $request)
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'question' => ['required', 'string', 'max:255'],
+            'answer' => ['required', 'string', 'min:2', 'max:255'],
+        ]);
+
+        if (!Hash::check($validated['current_password'], $request->user()->password)) {
+            return response()->json(['message' => 'Password saat ini tidak sesuai.'], 422);
+        }
+
+        $request->user()->forceFill([
+            'security_question' => $validated['question'],
+            'security_answer' => Hash::make(strtolower(trim($validated['answer']))),
+            'security_answer_attempts' => 0,
+            'security_locked_until' => null,
+        ])->save();
+
+        return response()->json(['message' => 'Pertanyaan keamanan berhasil disimpan.']);
     }
 
     public function sessions(Request $request)

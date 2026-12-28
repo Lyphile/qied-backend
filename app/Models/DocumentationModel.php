@@ -14,6 +14,7 @@ class DocumentationModel extends Model
     protected $fillable = [
         'title',
         'description',
+        'category',
         'photo',
         'activity_date',
     ];

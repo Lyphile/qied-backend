@@ -30,6 +30,7 @@ class EmployeeLoginController extends Controller {
                 'name' => $employee->name,
                 'email' => $employee->email,
                 'role' => $employee->role,
+                'photo' => $employee->photo,
             ],
         ]);
     }

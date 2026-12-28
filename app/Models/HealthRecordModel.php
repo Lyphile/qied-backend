@@ -18,7 +18,10 @@ class HealthRecordModel extends Model {
         'bowel_movement',
         'urination',
         'medication',
+        'medication_amount',
         'medication_time',
+        'sleep_start',
+        'sleep_end',
         'notes',
         'recorded_by_employee_code'
     ];

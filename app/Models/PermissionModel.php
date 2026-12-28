@@ -27,6 +27,7 @@ class PermissionModel extends Model {
         'parent_code',
         'child_code',
         'category_permission',
+        'other_permission_type',
         'reason_permission',
         'status',
         'review_note',

@@ -19,18 +19,27 @@ class AttendanceController extends Controller
             ->where('parent_code', $request->user()->parent_code)
             ->firstOrFail();
 
+        $now = now();
         $records = AttendanceModel::where('child_code', $child->child_code)
-            ->whereBetween('attendance_date', [now()->startOfMonth(), now()->endOfMonth()])
+            ->whereBetween('attendance_date', [
+                $now->copy()->startOfMonth()->toDateString(),
+                $now->copy()->endOfMonth()->toDateString(),
+            ])
             ->get();
 
-        $today = $records->firstWhere('attendance_date', today());
+        $todayStatus = AttendanceModel::where('child_code', $child->child_code)
+            ->whereDate('attendance_date', $now->toDateString())
+            ->value('status');
+        $nextServerDay = $now->copy()->addDay()->startOfDay();
 
         return response()->json([
             'child_code' => $child->child_code,
             'present' => $records->where('status', 'hadir')->count(),
             'permission' => $records->where('status', 'izin')->count(),
             'sick' => $records->where('status', 'sakit')->count(),
-            'today_status' => $today?->status,
+            'alpha' => $records->where('status', 'alpha')->count(),
+            'today_status' => $todayStatus,
+            'refresh_in_seconds' => max(1, (int) $now->diffInSeconds($nextServerDay)),
         ]);
     }
 
@@ -39,7 +48,7 @@ class AttendanceController extends Controller
         $validated = $request->validate([
             'child_code' => ['required', 'string', 'exists:child,child_code'],
             'attendance_date' => ['required', 'date'],
-            'status' => ['required', 'in:hadir,izin,sakit'],
+            'status' => ['required', 'in:hadir,izin,sakit,alpha'],
         ]);
 
         $attendance = AttendanceModel::updateOrCreate(

@@ -22,15 +22,21 @@ class ParentChatController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'message' => ['required', 'string', 'max:5000'],
+            'message' => ['nullable', 'string', 'max:5000', 'required_without:photo'],
             'employee_code' => ['nullable', 'string', 'exists:employee,employee_code'],
+            'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ]);
+
+        $photo = $request->hasFile('photo')
+            ? $request->file('photo')->store('photos/chat', 'public')
+            : null;
 
         return response()->json(ChatMessageModel::create([
             'parent_code' => $request->user()->parent_code,
             'employee_code' => $validated['employee_code'] ?? null,
             'sender_type' => 'parent',
-            'message' => $validated['message'],
+            'message' => $validated['message'] ?? '',
+            'photo' => $photo,
             'is_read' => false,
         ]), 201);
     }

@@ -3,13 +3,17 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ChildModel;
+use App\Models\PickupModel;
+use App\Services\EmployeeNotificationService;
+use App\Services\GeneratorCode;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use App\Models\ChildModel;
-use App\Services\GeneratorCode; 
 
-class ChildRegistController extends Controller {
-    public function register_child(Request $request) {
+class ChildRegistController extends Controller
+{
+    public function register_child(Request $request)
+    {
         $registeredChildren = ChildModel::where(
             'parent_code',
             $request->user()->parent_code
@@ -21,111 +25,133 @@ class ChildRegistController extends Controller {
             ], 422);
         }
 
+        $pickupPhotoRules = ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'];
+        if (
+            ($request->input('pickup.relationship') ?? '') !== 'Ojek Online'
+            && ! $request->filled('pickup.previous_pickup_code')
+        ) {
+            $pickupPhotoRules[0] = 'required';
+        }
+
         $validated = $request->validate([
             'child' => ['required', 'array'],
             'child.child_name' => [
                 'required',
                 'string',
-                'unique:child,child_name'
+                'unique:child,child_name',
             ],
             'child.gender' => [
                 'required',
                 'string',
-                'in:laki-laki,perempuan'
+                'in:laki-laki,perempuan',
             ],
             'child.born_date' => [
                 'required',
-                'date'
+                'date',
             ],
             'child.birth_certificate' => [
                 'required',
                 'file',
-                'max:10240'
+                'mimes:pdf',
+                'max:10240',
             ],
             'child.family_card' => [
                 'required',
                 'file',
-                'max:10240'
+                'mimes:pdf',
+                'max:10240',
             ],
             'child.photo' => [
                 'required',
                 'image',
-                'max:2048',
-                'mimes:jpg,jpeg,png'
+                'max:5120',
+                'mimes:jpg,jpeg,png',
             ],
             'child.sleep_time' => [
                 'required',
-                'date_format:H:i'
+                'date_format:H:i',
             ],
             'child.how_to_calm_children' => [
                 'required',
-                'string'
+                'string',
             ],
             'child.unique_habits' => [
                 'nullable',
-                'string'
+                'string',
             ],
             'health' => ['required', 'array'],
             'health.blood_type' => [
                 'nullable',
-                'string'
+                'string',
             ],
             'health.food_allergies' => [
                 'nullable',
-                'string'
+                'string',
             ],
             'health.drug_allergies' => [
                 'nullable',
-                'string'
+                'string',
             ],
             'health.disease_history' => [
                 'nullable',
-                'string'
+                'string',
             ],
             'health.doctor_note' => [
                 'nullable',
                 'file',
-                'max:10240'
+                'mimes:pdf',
+                'max:10240',
             ],
             'pickup' => ['required', 'array'],
             'pickup.name' => [
                 'required',
-                'string'
+                'string',
             ],
             'pickup.relationship' => [
                 'required',
-                'string'
+                'string',
             ],
             'pickup.phone' => [
                 'required',
-                'string'
+                'string',
             ],
-            'pickup.photo' => [
-                'required',
-                'image',
-                'mimes:jpg,jpeg,png',
-                'max:2048'
-            ],
+            'pickup.photo' => $pickupPhotoRules,
+            'pickup.previous_pickup_code' => ['nullable', 'string'],
             'program' => ['required', 'array'],
             'program.start_date' => [
                 'required',
-                'date'
+                'date',
             ],
             'program.day_care' => [
                 'required',
-                'string'
+                'string',
             ],
             'program.program_type' => [
                 'required',
                 'string',
-                'in:harian,bulanan'
-            ]
+                'in:harian,bulanan',
+            ],
+        ], [
+            'child.child_name.unique' => 'Nama anak sudah pernah terdaftar.',
         ]);
 
-        $child = DB::transaction(function() use ($validated, $request) {
-            $generator = new GeneratorCode();
+        $previousPickup = null;
+        if (! empty($validated['pickup']['previous_pickup_code'])) {
+            $previousPickup = PickupModel::where(
+                'pickup_code',
+                $validated['pickup']['previous_pickup_code'],
+            )
+                ->whereHas('child', fn ($query) => $query->where(
+                    'parent_code',
+                    $request->user()->parent_code,
+                ))
+                ->firstOrFail();
+        }
 
-            $parentCode =  $request->user()->parent_code;
+        $child = DB::transaction(function () use ($validated, $request, $previousPickup) {
+            $generator = new GeneratorCode;
+
+            $parentCode = $request->user()->parent_code;
 
             $childData = $validated['child'];
             $childData['child_code'] = $generator->generateCode('child_code_seq', 'CHD');
@@ -147,7 +173,17 @@ class ChildRegistController extends Controller {
             $pickupData = $validated['pickup'];
             $pickupData['pickup_code'] = $generator->generateCode('pickup_code_seq', 'PKU');
             $pickupData['child_code'] = $childData['child_code'];
-            $pickupData['photo'] = $request->file('pickup.photo')->store('photo/pickup', 'public');
+            unset($pickupData['previous_pickup_code']);
+            if ($previousPickup !== null) {
+                $pickupData['name'] = $previousPickup->name;
+                $pickupData['relationship'] = $previousPickup->relationship;
+                $pickupData['phone'] = $previousPickup->phone;
+                $pickupData['photo'] = $previousPickup->photo;
+            } else {
+                $pickupData['photo'] = $request->hasFile('pickup.photo')
+                    ? $request->file('pickup.photo')->store('photo/pickup', 'public')
+                    : '';
+            }
             $child->pickup()->create($pickupData);
 
             $programData = $validated['program'];
@@ -157,6 +193,13 @@ class ChildRegistController extends Controller {
 
             return $child;
         });
+
+        EmployeeNotificationService::notifyRole(
+            'activity',
+            'Anak Baru Terdaftar',
+            ($child->child_name ?? 'Anak baru').' telah terdaftar di aplikasi.',
+            'child_registered',
+        );
 
         return response('', 201);
     }

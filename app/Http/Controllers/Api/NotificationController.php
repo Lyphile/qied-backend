@@ -10,15 +10,24 @@ class NotificationController extends Controller
 {
     public function index(Request $request)
     {
-        NotificationModel::where(
-            'parent_code',
-            $request->user()->parent_code
-        )
-            ->where('created_at', '<', now()->subMonth())
-            ->delete();
+        $parentCode = $request->user()->parent_code;
+        $oldNotificationIds = NotificationModel::where('parent_code', $parentCode)
+            ->latest('created_at')
+            ->latest('id')
+            ->skip(50)
+            ->pluck('id');
+
+        if ($oldNotificationIds->isNotEmpty()) {
+            NotificationModel::where('parent_code', $parentCode)
+                ->whereIn('id', $oldNotificationIds)
+                ->delete();
+        }
 
         return response()->json(
-            NotificationModel::where('parent_code', $request->user()->parent_code)->latest()->get()
+            NotificationModel::where('parent_code', $parentCode)
+                ->latest('created_at')
+                ->latest('id')
+                ->get()
         );
     }
 

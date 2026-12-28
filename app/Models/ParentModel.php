@@ -32,11 +32,17 @@ class ParentModel extends Authenticatable {
         'gender',
         'password'
         ,'two_factor_enabled',
-        'notification_preferences'
+        'notification_preferences',
+        'security_question',
+        'security_answer',
+        'security_failed_attempts',
+        'security_answer_attempts',
+        'security_locked_until'
     ];
 
     protected $hidden = [
         'password',
+        'security_answer',
     ];
 
     protected function casts(): array {
@@ -46,6 +52,7 @@ class ParentModel extends Authenticatable {
             'email_verified_at' => 'datetime',
             'phone_verified_at' => 'datetime',
             'notification_preferences' => 'array',
+            'security_locked_until' => 'datetime',
         ];
     }
 }

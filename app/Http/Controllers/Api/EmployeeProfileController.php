@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\PersonalAccessToken;
 
 class EmployeeProfileController extends Controller
@@ -19,12 +20,28 @@ class EmployeeProfileController extends Controller
         $employee = $request->user();
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            'email' => [
+                'sometimes',
+                'required',
+                'email',
+                'max:255',
+                'unique:employee,email,' . $employee->employee_code . ',employee_code',
+            ],
             'birth_date' => ['nullable', 'date'],
             'gender' => ['nullable', 'in:Laki-laki,Perempuan'],
             'phone' => ['nullable', 'string', 'max:30'],
         ]);
         $employee->update($data);
 
+        return response()->json($this->profileData($employee->fresh()));
+    }
+
+    public function updatePhoto(Request $request)
+    {
+        $request->validate(['photo' => ['required', 'image', 'mimes:jpg,jpeg,png', 'max:2048']]);
+        $employee = $request->user();
+        if ($employee->photo) Storage::disk('public')->delete($employee->photo);
+        $employee->update(['photo' => $request->file('photo')->store('photos/employees', 'public')]);
         return response()->json($this->profileData($employee->fresh()));
     }
 
@@ -62,6 +79,17 @@ class EmployeeProfileController extends Controller
         return response()->json(['two_factor_enabled' => (bool) $employee->two_factor_enabled]);
     }
 
+    public function verifyAccount(Request $request)
+    {
+        $request->validate(['password' => ['required', 'string']]);
+        $employee = $request->user();
+        if (!Hash::check($request->password, $employee->password)) {
+            return response()->json(['message' => 'Kata sandi saat ini salah.'], 422);
+        }
+        $employee->forceFill(['email_verified_at' => now()])->save();
+        return response()->json(['email_verified' => true]);
+    }
+
     public function sessions(Request $request)
     {
         $current = $request->user()->currentAccessToken();
@@ -87,6 +115,22 @@ class EmployeeProfileController extends Controller
         return response()->json(['message' => 'Semua perangkat berhasil dikeluarkan.']);
     }
 
+    public function revokeSession(Request $request, int $token)
+    {
+        $session = PersonalAccessToken::query()
+            ->where('id', $token)
+            ->where('tokenable_type', get_class($request->user()))
+            ->where('tokenable_id', $request->user()->getAuthIdentifier())
+            ->firstOrFail();
+
+        if ($session->id === optional($request->user()->currentAccessToken())->id) {
+            return response()->json(['message' => 'Perangkat yang sedang digunakan tidak dapat dikeluarkan dari sini.'], 422);
+        }
+
+        $session->delete();
+        return response()->json(['message' => 'Perangkat berhasil dikeluarkan.']);
+    }
+
     public function preferences(Request $request)
     {
         return response()->json($this->preferencesData($request->user()));
@@ -101,6 +145,10 @@ class EmployeeProfileController extends Controller
             'daycare_message' => ['sometimes', 'boolean'],
             'schedule_payment' => ['sometimes', 'boolean'],
             'daycare_information' => ['sometimes', 'boolean'],
+            'new_child' => ['sometimes', 'boolean'],
+            'super_admin_information' => ['sometimes', 'boolean'],
+            'schedule_activity' => ['sometimes', 'boolean'],
+            'permission_pickup' => ['sometimes', 'boolean'],
         ]);
         $employee = $request->user();
         $preferences = array_merge($this->preferencesData($employee), $validated);
@@ -119,6 +167,7 @@ class EmployeeProfileController extends Controller
             'birth_date' => $employee->birth_date,
             'gender' => $employee->gender,
             'role' => $employee->role,
+            'photo' => $employee->photo,
         ];
     }
 
@@ -131,6 +180,10 @@ class EmployeeProfileController extends Controller
             'daycare_message' => true,
             'schedule_payment' => true,
             'daycare_information' => false,
+            'new_child' => true,
+            'super_admin_information' => true,
+            'schedule_activity' => true,
+            'permission_pickup' => true,
         ], $employee->notification_preferences ?? []);
     }
 }

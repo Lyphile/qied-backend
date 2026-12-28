@@ -1,31 +1,38 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\RegistController;
-use App\Http\Controllers\Api\LoginController;
-use App\Http\Controllers\Api\ChildRegistController;
-use App\Http\Controllers\Api\PaymentController;
-use App\Http\Controllers\Api\PermissionController;
-use App\Http\Controllers\Api\ParentController;
-use App\Http\Controllers\Api\ChildDataController;
 use App\Http\Controllers\Api\ActivityController;
-use App\Http\Controllers\Api\FoodRecordController;
-use App\Http\Controllers\Api\MemorizationController;
-use App\Http\Controllers\Api\NotificationController;
-use App\Http\Controllers\Api\ContentController;
-use App\Http\Controllers\Api\BillingController;
-use App\Http\Controllers\Api\EmployeeActivityController;
-use App\Http\Controllers\Api\EmployeeLoginController;
-use App\Http\Controllers\Api\EmployeeProfileController;
 use App\Http\Controllers\Api\AdminController;
 use App\Http\Controllers\Api\AttendanceController;
-use App\Http\Controllers\Api\ParentHealthController;
+use App\Http\Controllers\Api\BillingController;
+use App\Http\Controllers\Api\ChildDataController;
+use App\Http\Controllers\Api\ChildRegistController;
+use App\Http\Controllers\Api\ContentController;
+use App\Http\Controllers\Api\EmployeeActivityController;
+use App\Http\Controllers\Api\EmployeeAttendanceController;
 use App\Http\Controllers\Api\EmployeeDirectoryController;
+use App\Http\Controllers\Api\EmployeeLoginController;
+use App\Http\Controllers\Api\EmployeeNotificationController;
+use App\Http\Controllers\Api\EmployeeProfileController;
+use App\Http\Controllers\Api\FoodRecordController;
+use App\Http\Controllers\Api\ForgotPasswordController;
+use App\Http\Controllers\Api\LoginController;
+use App\Http\Controllers\Api\MemorizationController;
+use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\ParentChatController;
+use App\Http\Controllers\Api\ParentController;
+use App\Http\Controllers\Api\ParentHealthController;
 use App\Http\Controllers\Api\ParentPickupController;
+use App\Http\Controllers\Api\PaymentController;
+use App\Http\Controllers\Api\PermissionController;
+use App\Http\Controllers\Api\RegistController;
+use Illuminate\Support\Facades\Route;
 
 Route::post('/register', [RegistController::class, 'register']);
 Route::post('/login', [LoginController::class, 'login']);
+Route::post('/login/security-recovery', [LoginController::class, 'recoverWithSecurityQuestion']);
+Route::post('/password/forgot/send-code', [ForgotPasswordController::class, 'sendCode']);
+Route::post('/password/forgot/verify-code', [ForgotPasswordController::class, 'verifyCode']);
+Route::post('/password/forgot/reset', [ForgotPasswordController::class, 'resetPassword']);
 Route::post('/employee/login', [EmployeeLoginController::class, 'login']);
 
 Route::middleware('auth:sanctum')->group(function () {
@@ -34,7 +41,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/profile/photo', [ParentController::class, 'updatePhoto']);
     Route::patch('/profile/password', [ParentController::class, 'updatePassword']);
     Route::post('/auth/logout-all', [ParentController::class, 'logoutAllDevices']);
+    Route::post('/auth/logout', [ParentController::class, 'logout']);
     Route::get('/auth/security', [ParentController::class, 'security']);
+    Route::post('/auth/security-question', [ParentController::class, 'setSecurityQuestion']);
     Route::get('/auth/sessions', [ParentController::class, 'sessions']);
     Route::delete('/auth/sessions/{token}', [ParentController::class, 'revokeSession']);
     Route::post('/auth/two-factor', [ParentController::class, 'toggleTwoFactor']);
@@ -42,6 +51,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/notification-preferences', [ParentController::class, 'notificationPreferences']);
     Route::patch('/notification-preferences', [ParentController::class, 'updateNotificationPreferences']);
     Route::post('/register-child', [ChildRegistController::class, 'register_child']);
+    Route::get('/pickups/previous', [ParentPickupController::class, 'previousForRegistration']);
     Route::get('/children', [ChildDataController::class, 'index']);
     Route::get('/children/{child}', [ChildDataController::class, 'show']);
     Route::get('/children/{child}/health', [ParentHealthController::class, 'show']);
@@ -54,6 +64,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/activities', [ActivityController::class, 'index']);
     Route::get('/food-records', [FoodRecordController::class, 'index']);
     Route::get('/memorizations', [MemorizationController::class, 'index']);
+    Route::get('/islamic-progress', [MemorizationController::class, 'islamicProgress']);
     Route::get('/notifications', [NotificationController::class, 'index']);
     Route::get('/chats', [ParentChatController::class, 'index']);
     Route::post('/chats', [ParentChatController::class, 'store']);
@@ -62,60 +73,111 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/blogs', [ContentController::class, 'blogs']);
     Route::get('/blogs/bookmarks', [ContentController::class, 'bookmarks']);
     Route::post('/blogs/{blog}/bookmark', [ContentController::class, 'toggleBookmark']);
+    Route::post('/blogs/{blog}/view', [ContentController::class, 'view']);
     Route::get('/documentations', [ContentController::class, 'documentations']);
     Route::get('/attendance/summary', [AttendanceController::class, 'summary']);
     Route::get('/permissions', [PermissionController::class, 'index']);
     Route::post('/permission', [PermissionController::class, 'permission']);
     Route::post('/permissions', [PermissionController::class, 'permission']);
     Route::post('/payments', [PaymentController::class, 'create_payment']);
+    Route::post('/payments/initial-fee', [PaymentController::class, 'createInitialFeePayment']);
     Route::post('/payments/{payment}/payment', [PaymentController::class, 'fill_payment']);
     Route::patch('/payments/{payment}/payment', [PaymentController::class, 'fill_payment']);
     Route::get('/payments', [PaymentController::class, 'get_payments']);
+    Route::get('/payment-histories', [PaymentController::class, 'get_payment_histories']);
 
     Route::middleware('employee.role:billing')->prefix('billing')->group(function () {
+        Route::get('/employee-attendance/today', [EmployeeAttendanceController::class, 'today']);
+        Route::post('/employee-attendance', [EmployeeAttendanceController::class, 'store']);
         Route::get('/profile', [EmployeeProfileController::class, 'profile']);
         Route::patch('/profile', [EmployeeProfileController::class, 'updateProfile']);
+        Route::post('/profile/photo', [EmployeeProfileController::class, 'updatePhoto']);
         Route::get('/security', [EmployeeProfileController::class, 'security']);
         Route::patch('/password', [EmployeeProfileController::class, 'updatePassword']);
         Route::post('/two-factor', [EmployeeProfileController::class, 'toggleTwoFactor']);
+        Route::post('/verify-account', [EmployeeProfileController::class, 'verifyAccount']);
         Route::get('/sessions', [EmployeeProfileController::class, 'sessions']);
+        Route::delete('/sessions/{token}', [EmployeeProfileController::class, 'revokeSession']);
         Route::post('/logout-all', [EmployeeProfileController::class, 'logoutAll']);
         Route::get('/notification-preferences', [EmployeeProfileController::class, 'preferences']);
         Route::patch('/notification-preferences', [EmployeeProfileController::class, 'updatePreferences']);
-    Route::get('/dashboard', [BillingController::class, 'dashboard']);
+        Route::get('/notifications', [EmployeeNotificationController::class, 'index']);
+        Route::patch('/notifications/{notification}/read', [EmployeeNotificationController::class, 'markAsRead']);
+        Route::get('/dashboard', [BillingController::class, 'dashboard']);
         Route::get('/children', [BillingController::class, 'children']);
+        Route::get('/transactions', [BillingController::class, 'transactionEntries']);
+        Route::get('/transactions/{history}', [BillingController::class, 'transactionEntry']);
+        Route::patch('/transactions/{history}/approve', [BillingController::class, 'approveTransaction']);
+        Route::patch('/transactions/{history}/reject', [BillingController::class, 'rejectTransaction']);
         Route::get('/payments', [BillingController::class, 'index']);
         Route::get('/payments/export', [BillingController::class, 'export']);
         Route::get('/payments/{payment}', [BillingController::class, 'show']);
+        Route::get('/payments/{payment}/installments', [BillingController::class, 'installments']);
         Route::post('/payments', [BillingController::class, 'store']);
+        Route::delete('/payments/{payment}', [BillingController::class, 'destroy']);
         Route::patch('/payments/{payment}/approve', [BillingController::class, 'approve']);
         Route::patch('/payments/{payment}/reject', [BillingController::class, 'reject']);
     });
 
     Route::middleware('employee.role:activity')->prefix('activity')->group(function () {
+        Route::get('/notification-preferences', [EmployeeProfileController::class, 'preferences']);
+        Route::patch('/notification-preferences', [EmployeeProfileController::class, 'updatePreferences']);
+        Route::get('/profile', [EmployeeProfileController::class, 'profile']);
+        Route::patch('/profile', [EmployeeProfileController::class, 'updateProfile']);
+        Route::post('/profile/photo', [EmployeeProfileController::class, 'updatePhoto']);
         Route::get('/dashboard', [EmployeeActivityController::class, 'dashboard']);
         Route::get('/children', [EmployeeActivityController::class, 'children']);
+        Route::get('/documentations', [EmployeeActivityController::class, 'documentations']);
         Route::get('/activities', [EmployeeActivityController::class, 'activities']);
+        Route::get('/schedules', [EmployeeActivityController::class, 'schedules']);
         Route::post('/documentations', [EmployeeActivityController::class, 'storeDocumentation']);
+        Route::post('/documentations/{documentation}', [EmployeeActivityController::class, 'updateDocumentation']);
+        Route::delete('/documentations/{documentation}', [EmployeeActivityController::class, 'deleteDocumentation']);
         Route::post('/schedules', [EmployeeActivityController::class, 'storeSchedule']);
+        Route::patch('/schedules/{activity}', [EmployeeActivityController::class, 'updateSchedule']);
+        Route::delete('/schedules/{activity}', [EmployeeActivityController::class, 'deleteSchedule']);
         Route::post('/activities', [EmployeeActivityController::class, 'storeActivity']);
         Route::patch('/activities/{activity}', [EmployeeActivityController::class, 'updateActivity']);
         Route::get('/food-records', [EmployeeActivityController::class, 'foodRecords']);
         Route::post('/food-records', [EmployeeActivityController::class, 'storeFoodRecord']);
+        Route::patch('/food-records/{foodRecord}', [EmployeeActivityController::class, 'updateFoodRecord']);
+        Route::delete('/food-records/{foodRecord}', [EmployeeActivityController::class, 'deleteFoodRecord']);
         Route::get('/memorizations', [EmployeeActivityController::class, 'memorizations']);
         Route::post('/memorizations', [EmployeeActivityController::class, 'storeMemorization']);
         Route::patch('/memorizations/{memorization}', [EmployeeActivityController::class, 'updateMemorization']);
+        Route::get('/islamic-progress', [EmployeeActivityController::class, 'islamicProgress']);
+        Route::post('/islamic-progress', [EmployeeActivityController::class, 'storeIslamicProgress']);
+        Route::patch('/islamic-progress/{progress}', [EmployeeActivityController::class, 'updateIslamicProgress']);
+        Route::delete('/islamic-progress/{progress}', [EmployeeActivityController::class, 'deleteIslamicProgress']);
         Route::get('/health-records', [EmployeeActivityController::class, 'healthRecords']);
         Route::get('/health/{child}', [EmployeeActivityController::class, 'health']);
         Route::put('/health/{child}', [EmployeeActivityController::class, 'saveHealth']);
+        Route::delete('/health/{child}', [EmployeeActivityController::class, 'deleteHealthRecord']);
+        Route::delete('/health-sleep/{child}', [EmployeeActivityController::class, 'deleteHealthSleep']);
+        Route::patch('/health-medications/{medication}', [EmployeeActivityController::class, 'updateHealthMedication']);
+        Route::delete('/health-medications/{medication}', [EmployeeActivityController::class, 'deleteHealthMedication']);
         Route::post('/attendance', [AttendanceController::class, 'store']);
+        Route::get('/employee-attendance/today', [EmployeeAttendanceController::class, 'today']);
+        Route::post('/employee-attendance', [EmployeeAttendanceController::class, 'store']);
+        Route::get('/notifications', [EmployeeNotificationController::class, 'index']);
+        Route::patch('/notifications/{notification}/read', [EmployeeNotificationController::class, 'markAsRead']);
     });
 
     Route::middleware('employee.role:admin')->prefix('admin')->group(function () {
+        Route::get('/employee-attendance/today', [EmployeeAttendanceController::class, 'today']);
+        Route::post('/employee-attendance', [EmployeeAttendanceController::class, 'store']);
+        Route::get('/profile', [EmployeeProfileController::class, 'profile']);
+        Route::patch('/profile', [EmployeeProfileController::class, 'updateProfile']);
+        Route::post('/profile/photo', [EmployeeProfileController::class, 'updatePhoto']);
         Route::get('/dashboard', [AdminController::class, 'dashboard']);
         Route::get('/children', [AdminController::class, 'children']);
         Route::post('/blogs', [AdminController::class, 'storeBlog']);
+        Route::get('/blogs', [AdminController::class, 'blogs']);
+        Route::post('/blogs/{blog}', [AdminController::class, 'updateBlog']);
+        Route::delete('/blogs/{blog}', [AdminController::class, 'deleteBlog']);
         Route::post('/attendance', [AdminController::class, 'storeAttendance']);
+        Route::get('/attendance', [AdminController::class, 'attendance']);
+        Route::get('/attendance/export', [AdminController::class, 'exportAttendance']);
         Route::get('/last-activities', [AdminController::class, 'lastActivities']);
         Route::get('/permissions', [AdminController::class, 'permissions']);
         Route::get('/permissions/export', [AdminController::class, 'exportPermissions']);
@@ -126,8 +188,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/chats', [AdminController::class, 'sendChat']);
         Route::delete('/chats/{parentCode}', [AdminController::class, 'clearChat']);
         Route::patch('/chats/{message}/read', [AdminController::class, 'markChatRead']);
+        Route::get('/notifications', [EmployeeNotificationController::class, 'index']);
+        Route::patch('/notifications/{notification}/read', [EmployeeNotificationController::class, 'markAsRead']);
     });
 });
-
-
-

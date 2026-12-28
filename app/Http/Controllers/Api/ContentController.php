@@ -6,10 +6,25 @@ use App\Http\Controllers\Controller;
 use App\Models\BlogModel;
 use App\Models\DocumentationModel;
 use App\Models\BlogBookmarkModel;
+use App\Models\BlogViewModel;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class ContentController extends Controller
 {
+    private function purgeExpiredDocumentations(): void
+    {
+        $expired = DocumentationModel::whereDate('activity_date', '<', today()->toDateString())->get();
+
+        foreach ($expired as $documentation) {
+            if ($documentation->photo) {
+                Storage::disk('public')->delete($documentation->photo);
+            }
+        }
+
+        DocumentationModel::whereIn('id', $expired->modelKeys())->delete();
+    }
+
     public function blogs(Request $request)
     {
         $validated = $request->validate([
@@ -25,22 +40,35 @@ class ContentController extends Controller
             })
             ->when($validated['search'] ?? null, function ($query, $search) {
                 $query->where(function ($query) use ($search) {
-                    $query->where('title', 'like', "%{$search}%")
-                        ->orWhere('summary', 'like', "%{$search}%");
+                    $query->where('title', 'like', "%{$search}%");
                 });
             })
-            ->when(($validated['saved'] ?? false) === true, function ($query) use ($request) {
+            ->when($request->boolean('saved'), function ($query) use ($request) {
                 $query->whereIn('id', BlogBookmarkModel::where('parent_code', $request->user()->parent_code)->select('blog_id'));
             })
             ->latest('published_at')
-            ->paginate(10);
+            ->paginate(5);
 
         return response()->json($blogs);
     }
 
-    public function documentations()
+    public function documentations(Request $request)
     {
-        return response()->json(DocumentationModel::latest('activity_date')->paginate(10));
+        $this->purgeExpiredDocumentations();
+
+        $query = DocumentationModel::latest('activity_date');
+
+        if ($request->filled('date')) {
+            $query->whereDate('activity_date', $request->date('date'));
+        }
+
+        if ($request->filled('category')) {
+            $query->where('category', $request->string('category')->toString());
+        }
+
+        return response()->json([
+            'data' => $query->take(5)->get(),
+        ]);
     }
 
     public function bookmarks(Request $request)
@@ -57,5 +85,20 @@ class ContentController extends Controller
         }
         BlogBookmarkModel::create(['blog_id' => $blog, 'parent_code' => $request->user()->parent_code]);
         return response()->json(['saved' => true]);
+    }
+
+    public function view(Request $request, BlogModel $blog)
+    {
+        BlogViewModel::firstOrCreate([
+            'blog_id' => $blog->id,
+            'parent_code' => $request->user()->parent_code,
+        ]);
+
+        $count = BlogViewModel::where('blog_id', $blog->id)->count();
+        $blog->update(['view_count' => $count]);
+
+        return response()->json([
+            'view_count' => $count,
+        ]);
     }
 }

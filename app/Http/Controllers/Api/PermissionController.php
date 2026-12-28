@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\PermissionModel;
-use App\Services\GeneratorCode; 
+use App\Models\AdminRecentActivityModel;
+use App\Services\GeneratorCode;
+use App\Services\EmployeeNotificationService;
 
 class PermissionController extends Controller {
     public function index(Request $request) {
@@ -25,6 +27,7 @@ class PermissionController extends Controller {
                 'required',
                 'string'
             ],
+            'other_permission_type' => ['nullable', 'required_if:category_permission,Lainnya', 'string', 'max:255'],
             'reason_permission' => [
                 'required',
                 'string'
@@ -46,11 +49,25 @@ class PermissionController extends Controller {
         $permission_code = $generator->generateCode('permission_code_seq', 'PSN');
 
         $permissionData = $validated;
+        if ($validated['category_permission'] !== 'Lainnya') {
+            $permissionData['other_permission_type'] = null;
+        }
         $permissionData['permission_code'] = $permission_code;
         $permissionData['parent_code'] = $parent_code;
         $permissionData['status'] = 'pending';
 
-        PermissionModel::create($permissionData);
+        $permission = PermissionModel::create($permissionData);
+        AdminRecentActivityModel::firstOrCreate([
+            'activity_type' => 'permission',
+            'source_id' => $permission->permission_code,
+        ]);
+        $child = \App\Models\ChildModel::find($validated['child_code']);
+        EmployeeNotificationService::notifyRole(
+            'admin',
+            'Pengajuan Perizinan',
+            ($child?->child_name ?? 'Nama anak') . ' membuat perizinan, silakan lakukan verifikasi segera.',
+            'permission',
+        );
 
         return response('', 201);
     }

@@ -12,7 +12,7 @@ class ChatMessageModel extends Model {
     protected $table = 'chat_message';
 
     protected $fillable = [
-        'parent_code', 'employee_code', 'sender_type', 'message', 'is_read', 'admin_hidden_at', 'parent_hidden_at'
+        'parent_code', 'employee_code', 'sender_type', 'message', 'photo', 'is_read', 'admin_hidden_at', 'parent_hidden_at'
     ];
 
     protected function casts(): array {

@@ -18,6 +18,7 @@ class BlogModel extends Model
         'content',
         'cover_photo',
         'published_at',
+        'view_count',
     ];
 
     protected function casts(): array
