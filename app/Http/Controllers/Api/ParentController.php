@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -17,7 +18,13 @@ class ParentController extends Controller
 
         if (in_array($relationship, ['N/A', 'Orang Tua', 'Kakak/Abang', 'Wali'], true)) {
             $parent->relationship = $relationship;
-            $parent->saveQuietly();
+            $attributes = $parent->getAttributes();
+
+            DB::table($parent->getTable())
+                ->where($parent->getKeyName(), $parent->getKey())
+                ->update(['relationship' => $attributes['relationship']]);
+
+            $parent->setRawAttributes($attributes, true);
         }
 
         return response()->json($parent);
