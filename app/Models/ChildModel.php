@@ -76,10 +76,6 @@ class ChildModel extends Model
         return [
             'born_date' => 'date',
             'initial_fee_paid' => 'boolean',
-            'gender' => 'encrypted',
-            'birth_certificate' => 'encrypted',
-            'family_card' => 'encrypted',
-            'photo' => 'encrypted',
             'sleep_time' => 'encrypted',
             'how_to_calm_children' => 'encrypted',
             'unique_habits' => 'encrypted',

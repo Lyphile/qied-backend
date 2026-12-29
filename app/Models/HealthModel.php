@@ -41,7 +41,6 @@ class HealthModel extends Model
             'food_allergies' => 'encrypted',
             'drug_allergies' => 'encrypted',
             'disease_history' => 'encrypted',
-            'doctor_note' => 'encrypted',
         ];
     }
 }

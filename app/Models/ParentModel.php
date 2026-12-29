@@ -54,8 +54,6 @@ class ParentModel extends Authenticatable
         return [
             'password' => 'hashed',
             'relationship' => 'encrypted',
-            'photo' => 'encrypted',
-            'gender' => 'encrypted',
             'two_factor_enabled' => 'boolean',
             'email_verified_at' => 'datetime',
             'phone_verified_at' => 'datetime',

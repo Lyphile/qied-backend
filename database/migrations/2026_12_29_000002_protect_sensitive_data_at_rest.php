@@ -12,12 +12,10 @@ return new class extends Migration
     {
         $this->moveSensitiveFiles();
 
-        $this->encryptRows('parent', ['relationship', 'photo', 'gender']);
+        $this->expandEncryptedTextColumns();
+
+        $this->encryptRows('parent', ['relationship']);
         $this->encryptRows('child', [
-            'gender',
-            'birth_certificate',
-            'family_card',
-            'photo',
             'sleep_time',
             'how_to_calm_children',
             'unique_habits',
@@ -27,9 +25,7 @@ return new class extends Migration
             'food_allergies',
             'drug_allergies',
             'disease_history',
-            'doctor_note',
         ]);
-        $this->encryptRows('employee', ['photo']);
     }
 
     public function down(): void
@@ -83,6 +79,35 @@ return new class extends Migration
             return true;
         } catch (Throwable) {
             return false;
+        }
+    }
+
+    private function expandEncryptedTextColumns(): void
+    {
+        if (Schema::hasTable('child')) {
+            Schema::table('child', function ($table): void {
+                if (Schema::hasColumn('child', 'how_to_calm_children')) {
+                    $table->text('how_to_calm_children')->change();
+                }
+                if (Schema::hasColumn('child', 'unique_habits')) {
+                    $table->text('unique_habits')->nullable()->change();
+                }
+            });
+        }
+
+        if (Schema::hasTable('health')) {
+            Schema::table('health', function ($table): void {
+                foreach ([
+                    'blood_type',
+                    'food_allergies',
+                    'drug_allergies',
+                    'disease_history',
+                ] as $column) {
+                    if (Schema::hasColumn('health', $column)) {
+                        $table->text($column)->nullable()->change();
+                    }
+                }
+            });
         }
     }
 

@@ -30,7 +30,7 @@ class EmployeeModel extends Authenticatable
     protected function casts(): array
     {
         return [
-            'photo' => 'encrypted',
+
             'password' => 'hashed',
             'is_active' => 'boolean',
             'email_verified_at' => 'datetime',
