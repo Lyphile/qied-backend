@@ -48,7 +48,7 @@ class EmployeeActivityController extends Controller {
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:150'],
-            'description' => ['required', 'string'],
+            'description' => ['required', 'string', 'max:5000'],
             'category' => ['required', 'in:Makan Siang,Susu,Snack,Fun Learning'],
             'photo' => ['required', 'image', 'max:5120'],
         ]);
@@ -71,7 +71,7 @@ class EmployeeActivityController extends Controller {
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:150'],
-            'description' => ['required', 'string'],
+            'description' => ['required', 'string', 'max:5000'],
             'activity_date' => ['required', 'date'],
         ]);
 
@@ -99,7 +99,7 @@ class EmployeeActivityController extends Controller {
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:150'],
-            'description' => ['required', 'string'],
+            'description' => ['required', 'string', 'max:5000'],
             'activity_date' => ['required', 'date'],
         ]);
 
@@ -181,7 +181,7 @@ class EmployeeActivityController extends Controller {
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:150'],
-            'description' => ['required', 'string'],
+            'description' => ['required', 'string', 'max:5000'],
             'category' => ['required', 'in:Makan Siang,Susu,Snack,Fun Learning'],
             'photo' => ['nullable', 'image', 'max:5120'],
         ]);
@@ -217,7 +217,7 @@ class EmployeeActivityController extends Controller {
         $this->purgeExpiredSchedules();
 
         $validated = $request->validate([
-            'child_code' => ['nullable', 'string'],
+            'child_code' => ['nullable', 'string', 'max:255'],
             'date' => ['nullable', 'date'],
         ]);
 
@@ -246,15 +246,15 @@ class EmployeeActivityController extends Controller {
 
     public function storeActivity(Request $request) {
         $validated = $request->validate([
-            'child_code' => ['required', 'string', 'exists:child,child_code'],
+            'child_code' => ['required', 'string', 'max:255', 'exists:child,child_code'],
             'title' => ['required', 'string', 'max:150'],
             'category' => ['required', 'string', 'max:100'],
             'activity_date' => ['required', 'date'],
             'start_time' => ['nullable', 'date_format:H:i'],
             'end_time' => ['nullable', 'date_format:H:i'],
             'status' => ['nullable', 'string', 'max:50'],
-            'notes' => ['nullable', 'string'],
-            'photo' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string', 'max:5000'],
+            'photo' => ['nullable', 'string', 'max:255'],
         ]);
 
         return response()->json(ActivityModel::create($validated)->load('child'), 201);
@@ -268,8 +268,8 @@ class EmployeeActivityController extends Controller {
             'start_time' => ['nullable', 'date_format:H:i'],
             'end_time' => ['nullable', 'date_format:H:i'],
             'status' => ['sometimes', 'string', 'max:50'],
-            'notes' => ['nullable', 'string'],
-            'photo' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string', 'max:5000'],
+            'photo' => ['nullable', 'string', 'max:255'],
         ]);
 
         $activity->update($validated);
@@ -285,7 +285,7 @@ class EmployeeActivityController extends Controller {
         $this->purgePreviousFoodRecords();
 
         $validated = $request->validate([
-            'child_code' => ['nullable', 'string'],
+            'child_code' => ['nullable', 'string', 'max:255'],
             'date' => ['nullable', 'date'],
             'category' => ['nullable', 'in:makan,snack,susu'],
         ]);
@@ -301,15 +301,15 @@ class EmployeeActivityController extends Controller {
         $this->purgePreviousFoodRecords();
 
         $validated = $request->validate([
-            'child_code' => ['required', 'string', 'exists:child,child_code'],
+            'child_code' => ['required', 'string', 'max:255', 'exists:child,child_code'],
             'record_date' => ['required', 'date'],
             'category' => ['required', 'in:makan,snack,susu'],
             'menu' => ['nullable', 'string', 'max:150'],
             'vegetable' => ['nullable', 'string', 'max:150'],
             'rice' => ['nullable', 'string', 'max:150'],
             'status' => ['nullable', 'string', 'max:50'],
-            'notes' => ['nullable', 'string'],
-            'photo' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'photo' => ['nullable', 'string', 'max:255'],
         ]);
 
         $record = $validated['category'] === 'snack'
@@ -341,7 +341,7 @@ class EmployeeActivityController extends Controller {
             'vegetable' => ['nullable', 'string', 'max:150'],
             'rice' => ['nullable', 'string', 'max:150'],
             'status' => ['nullable', 'string', 'max:50'],
-            'notes' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
         $foodRecord->update($validated);
@@ -359,7 +359,9 @@ class EmployeeActivityController extends Controller {
     }
 
     public function memorizations(Request $request) {
-        $validated = $request->validate(['child_code' => ['nullable', 'string']]);
+        $validated = $request->validate([
+            'child_code' => ['nullable', 'string', 'max:255'],
+        ]);
 
         return response()->json(MemorizationModel::with('child')
             ->when($validated['child_code'] ?? null, fn ($query, $value) => $query->where('child_code', $value))
@@ -368,13 +370,13 @@ class EmployeeActivityController extends Controller {
 
     public function storeMemorization(Request $request) {
         $validated = $request->validate([
-            'child_code' => ['required', 'string', 'exists:child,child_code'],
+            'child_code' => ['required', 'string', 'max:255', 'exists:child,child_code'],
             'surah' => ['required', 'string', 'max:100'],
             'total_verses' => ['nullable', 'integer', 'min:0'],
             'memorized_verses' => ['nullable', 'integer', 'min:0'],
             'status' => ['nullable', 'string', 'max:50'],
             'recorded_date' => ['nullable', 'date'],
-            'notes' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
         return response()->json(MemorizationModel::create($validated)->load('child'), 201);
@@ -398,14 +400,16 @@ class EmployeeActivityController extends Controller {
     }
 
     public function islamicProgress(Request $request) {
-        $validated = $request->validate(['child_code' => ['required', 'string', 'exists:child,child_code']]);
+        $validated = $request->validate([
+            'child_code' => ['required', 'string', 'max:255', 'exists:child,child_code'],
+        ]);
         IslamicProgressModel::where('created_at', '<', now()->subMonth())->delete();
         return response()->json(IslamicProgressModel::where('child_code', $validated['child_code'])->latest()->get());
     }
 
     public function storeIslamicProgress(Request $request) {
         $validated = $request->validate([
-            'child_code' => ['required', 'string', 'exists:child,child_code'],
+            'child_code' => ['required', 'string', 'max:255', 'exists:child,child_code'],
             'category' => ['required', 'in:ngaji,hafalan,praktik'],
             'iqra' => ['nullable', 'string', 'max:20'],
             'verse' => ['nullable', 'integer', 'min:0'],
@@ -461,10 +465,10 @@ class EmployeeActivityController extends Controller {
 
         $validated = $request->validate([
             'blood_type' => ['nullable', 'string', 'max:10'],
-            'food_allergies' => ['nullable', 'string'],
-            'drug_allergies' => ['nullable', 'string'],
-            'disease_history' => ['nullable', 'string'],
-            'doctor_note' => ['nullable', 'string'],
+            'food_allergies' => ['nullable', 'string', 'max:255'],
+            'drug_allergies' => ['nullable', 'string', 'max:255'],
+            'disease_history' => ['nullable', 'string', 'max:255'],
+            'doctor_note' => ['nullable', 'string', 'max:255'],
             'record_date' => ['required', 'date'],
             'condition' => ['nullable', 'string', 'max:100'],
             'bowel_movement' => ['nullable', 'string', 'max:100'],
@@ -474,7 +478,7 @@ class EmployeeActivityController extends Controller {
             'medication_time' => ['nullable', 'date_format:H:i'],
             'sleep_start' => ['nullable', 'date_format:H:i'],
             'sleep_end' => ['nullable', 'date_format:H:i'],
-            'notes' => ['nullable', 'string'],
+            'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
         if (array_key_exists('medication', $validated) ||
@@ -557,9 +561,12 @@ class EmployeeActivityController extends Controller {
 
     public function healthRecords(Request $request) {
         $this->purgePreviousHealthRecords();
+        $validated = $request->validate([
+            'date' => ['nullable', 'date'],
+        ]);
 
         return response()->json(HealthRecordModel::with('child')
-            ->when($request->filled('date'), fn ($query) => $query->whereDate('record_date', $request->date))
+            ->when($validated['date'] ?? null, fn ($query, $date) => $query->whereDate('record_date', $date))
             ->latest('record_date')->get());
     }
 

@@ -6,6 +6,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PaymentModel extends Model {
     use HasFactory;
@@ -17,6 +18,10 @@ class PaymentModel extends Model {
 
     public function child(): BelongsTo {
         return $this->belongsTo(ChildModel::class,'child_code');
+    }
+
+    public function histories(): HasMany {
+        return $this->hasMany(PaymentHistoryModel::class, 'payment_code', 'payment_code');
     }
 
     protected $fillable = [

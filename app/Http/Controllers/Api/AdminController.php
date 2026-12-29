@@ -22,7 +22,7 @@ class AdminController extends Controller
     {
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:150'],
-            'content' => ['required', 'string'],
+            'content' => ['required', 'string', 'max:50000'],
             'cover_photo' => ['required', 'image', 'max:5120'],
         ]);
 
@@ -50,7 +50,7 @@ class AdminController extends Controller
     {
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:150'],
-            'content' => ['required', 'string'],
+            'content' => ['required', 'string', 'max:50000'],
             'cover_photo' => ['nullable', 'image', 'max:5120'],
         ]);
         if ($request->hasFile('cover_photo')) {
@@ -296,7 +296,7 @@ class AdminController extends Controller
     {
         $validated = $request->validate([
             'status' => ['nullable', 'in:pending,accepted,rejected'],
-            'search' => ['nullable', 'string'],
+            'search' => ['nullable', 'string', 'max:255'],
         ]);
 
         $permissions = PermissionModel::with(['parent', 'child.parent'])
@@ -474,7 +474,7 @@ class AdminController extends Controller
         $validated = $request->validate([
             'status' => ['nullable', 'in:pending,picked_up'],
             'date' => ['nullable', 'date'],
-            'search' => ['nullable', 'string'],
+            'search' => ['nullable', 'string', 'max:255'],
         ]);
         $date = $validated['date'] ?? today()->toDateString();
         $status = $validated['status'] ?? 'pending';
@@ -574,7 +574,9 @@ class AdminController extends Controller
 
     public function chats(Request $request)
     {
-        $validated = $request->validate(['parent_code' => ['nullable', 'string']]);
+        $validated = $request->validate([
+            'parent_code' => ['nullable', 'string', 'max:255'],
+        ]);
 
         $messages = ChatMessageModel::with(['parent.child', 'employee'])
             ->when($validated['parent_code'] ?? null, fn ($query, $value) => $query->where('parent_code', $value))
@@ -583,6 +585,7 @@ class AdminController extends Controller
         $messages->each(function ($message) {
             if ($message->admin_hidden_at !== null) {
                 $message->message = '';
+                $message->photo = null;
             }
         });
 
@@ -622,12 +625,21 @@ class AdminController extends Controller
 
     public function clearChat(string $parentCode)
     {
+        $photoPaths = ChatMessageModel::where('parent_code', $parentCode)
+            ->whereNotNull('photo')
+            ->pluck('photo')
+            ->all();
+
         ChatMessageModel::where('parent_code', $parentCode)->update([
             'message' => '',
             'photo' => null,
             'admin_hidden_at' => now(),
             'is_read' => true,
         ]);
+
+        if ($photoPaths !== []) {
+            Storage::disk('local')->delete($photoPaths);
+        }
 
         return response()->json(['message' => 'Riwayat chat berhasil dibersihkan.']);
     }

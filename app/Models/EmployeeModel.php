@@ -25,7 +25,7 @@ class EmployeeModel extends Authenticatable
         'notification_preferences',
     ];
 
-    protected $hidden = ['password'];
+    protected $hidden = ['password', 'last_login_ip_hash'];
 
     protected function casts(): array
     {

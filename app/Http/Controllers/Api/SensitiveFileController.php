@@ -3,19 +3,14 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\ChatMessageModel;
-use App\Models\ChildModel;
-use App\Models\EmployeeModel;
-use App\Models\ParentModel;
-use App\Models\PaymentModel;
-use App\Models\PickupModel;
+use App\Services\SensitiveFileAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 
 class SensitiveFileController extends Controller
 {
-    public function show(Request $request)
+    public function show(Request $request, SensitiveFileAccess $fileAccess)
     {
         $validated = $request->validate([
             'path' => ['required', 'string'],
@@ -23,9 +18,7 @@ class SensitiveFileController extends Controller
 
         $path = str_replace('\\', '/', $validated['path']);
         abort_unless(
-            ! str_contains($path, '..') &&
-                ! str_starts_with($path, '/') &&
-                $this->isAllowedSensitivePath($path),
+            $fileAccess->isAllowedSensitivePath($path),
             404,
             'Berkas tidak ditemukan.',
         );
@@ -46,7 +39,7 @@ class SensitiveFileController extends Controller
         );
     }
 
-    public function signedUrl(Request $request)
+    public function signedUrl(Request $request, SensitiveFileAccess $fileAccess)
     {
         $validated = $request->validate([
             'path' => ['required', 'string'],
@@ -54,13 +47,11 @@ class SensitiveFileController extends Controller
 
         $path = str_replace('\\', '/', $validated['path']);
         abort_unless(
-            ! str_contains($path, '..') &&
-                ! str_starts_with($path, '/') &&
-                $this->isAllowedSensitivePath($path),
+            $fileAccess->isAllowedSensitivePath($path),
             404,
             'Berkas tidak ditemukan.',
         );
-        abort_unless($this->canAccess($request->user(), $path), 404);
+        abort_unless($fileAccess->canAccess($request->user(), $path), 404);
 
         return response()->json([
             'url' => URL::temporarySignedRoute(
@@ -71,60 +62,22 @@ class SensitiveFileController extends Controller
         ]);
     }
 
-    private function isAllowedSensitivePath(string $path): bool
+    public function showPublic(string $path, SensitiveFileAccess $fileAccess)
     {
-        $allowedPrefixes = [
-            'document/birth_certificate/',
-            'document/family_card/',
-            'document/doctor_note/',
-            'photos/children/',
-            'photos/parents/',
-            'photos/pickup/',
-            'photo/pickup/',
-            'photos/employees/',
-            'photos/chat/',
-            'photo/payment_proof/',
-        ];
+        $path = str_replace('\\', '/', $path);
+        abort_unless(
+            $fileAccess->isAllowedPublicPath($path)
+                && Storage::disk('public')->exists($path),
+            404,
+            'Berkas tidak ditemukan.',
+        );
 
-        return collect($allowedPrefixes)
-            ->contains(fn (string $prefix) => str_starts_with($path, $prefix));
-    }
-
-    private function canAccess(mixed $user, string $path): bool
-    {
-        if ($user instanceof EmployeeModel) {
-            return in_array($user->role, ['admin', 'activity', 'billing'], true);
-        }
-
-        if (! $user instanceof ParentModel) {
-            return false;
-        }
-
-        $childCode = ChildModel::where('parent_code', $user->parent_code)
-            ->where(function ($query) use ($path) {
-                $query->where('birth_certificate', $path)
-                    ->orWhere('family_card', $path)
-                    ->orWhere('photo', $path);
-            })
-            ->exists();
-
-        if ($childCode) {
-            return true;
-        }
-
-        return PickupModel::whereIn(
-            'child_code',
-            ChildModel::where('parent_code', $user->parent_code)
-                ->pluck('child_code'),
-        )->where('photo', $path)->exists()
-            || ChatMessageModel::where('parent_code', $user->parent_code)
-                ->where('photo', $path)
-                ->exists()
-            || PaymentModel::whereIn(
-                'child_code',
-                ChildModel::where('parent_code', $user->parent_code)
-                    ->pluck('child_code'),
-            )->where('payment_proof', $path)->exists()
-            || $user->photo === $path;
+        return response()->file(
+            Storage::disk('public')->path($path),
+            [
+                'Cache-Control' => 'public, max-age=3600',
+                'X-Content-Type-Options' => 'nosniff',
+            ],
+        );
     }
 }

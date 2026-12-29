@@ -161,7 +161,17 @@ class BillingController extends Controller {
     }
 
     public function index(Request $request) {
-        $query = PaymentModel::with(['child.parent', 'child.program'])->latest();
+        $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'status' => ['nullable', 'string', 'max:40'],
+        ]);
+
+        $query = PaymentModel::with(['child.parent', 'child.program'])
+            ->withExists([
+                'histories as has_payment_started',
+            ])
+            ->latest();
 
         if (!$request->has('active_only') || $request->boolean('active_only')) {
             $query->where(function ($query) {
@@ -224,7 +234,7 @@ class BillingController extends Controller {
             'billing_period' => ['nullable', 'string', 'max:100'],
             'due_date' => ['nullable', 'date'],
             'due_time' => ['nullable', 'date_format:H:i'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:20000', 'json'],
         ]);
 
         $payment = DB::transaction(function () use ($validated, $request) {
@@ -241,6 +251,12 @@ class BillingController extends Controller {
                 ->first();
 
             if ($payment) {
+                if ($payment->histories()->exists()) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'payment' => 'Tagihan tidak dapat diubah setelah pembayaran dimulai.',
+                    ]);
+                }
+
                 $payment->update($validated);
                 return $payment->fresh();
             }
@@ -262,6 +278,12 @@ class BillingController extends Controller {
     }
 
     public function destroy(PaymentModel $payment) {
+        if ($payment->histories()->exists()) {
+            return response()->json([
+                'message' => 'Tagihan tidak dapat dihapus setelah pembayaran dimulai.',
+            ], 422);
+        }
+
         DB::transaction(function () use ($payment) {
             PaymentHistoryModel::where('payment_code', $payment->payment_code)->delete();
             $payment->delete();

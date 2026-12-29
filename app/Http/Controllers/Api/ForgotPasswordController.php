@@ -127,7 +127,7 @@ class ForgotPasswordController extends Controller
         $validated = $request->validate([
             'email' => ['required', 'email', 'max:255'],
             'reset_token' => ['required', 'string', 'size:64'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'password' => ['required', 'string', 'min:8', 'max:255', 'confirmed'],
         ]);
 
         $email = mb_strtolower(trim($validated['email']));

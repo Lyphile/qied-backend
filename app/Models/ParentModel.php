@@ -47,6 +47,7 @@ class ParentModel extends Authenticatable
     protected $hidden = [
         'password',
         'security_answer',
+        'last_login_ip_hash',
     ];
 
     protected function casts(): array

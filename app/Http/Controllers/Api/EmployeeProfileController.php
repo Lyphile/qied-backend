@@ -30,7 +30,7 @@ class EmployeeProfileController extends Controller
             'birth_date' => ['nullable', 'date'],
             'gender' => ['nullable', 'in:Laki-laki,Perempuan'],
             'phone' => ['nullable', 'string', 'max:30'],
-            'experience_description' => ['nullable', 'string'],
+            'experience_description' => ['nullable', 'string', 'max:2000'],
         ]);
         $employee->update($data);
 
@@ -42,7 +42,7 @@ class EmployeeProfileController extends Controller
         $request->validate(['photo' => ['required', 'image', 'mimes:jpg,jpeg,png', 'max:2048']]);
         $employee = $request->user();
         if ($employee->photo) {
-            Storage::disk('public')->delete($employee->photo);
+            Storage::disk('local')->delete($employee->photo);
         }
         $employee->update(['photo' => $request->file('photo')->store('photos/employees', 'local')]);
 
@@ -62,8 +62,8 @@ class EmployeeProfileController extends Controller
     public function updatePassword(Request $request)
     {
         $validated = $request->validate([
-            'current_password' => ['required', 'string'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'current_password' => ['required', 'string', 'max:255'],
+            'password' => ['required', 'string', 'min:8', 'max:255', 'confirmed'],
         ]);
         $employee = $request->user();
 
@@ -86,7 +86,7 @@ class EmployeeProfileController extends Controller
 
     public function verifyAccount(Request $request)
     {
-        $request->validate(['password' => ['required', 'string']]);
+        $request->validate(['password' => ['required', 'string', 'max:255']]);
         $employee = $request->user();
         if (! Hash::check($request->password, $employee->password)) {
             return response()->json(['message' => 'Kata sandi saat ini salah.'], 422);

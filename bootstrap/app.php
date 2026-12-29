@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureEmployeeRole;
+use App\Http\Middleware\ResolveStoredMediaUrls;
 use App\Http\Middleware\SanitizeParentInput;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
@@ -23,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'employee.role' => EnsureEmployeeRole::class,
+            'resolve.stored.media' => ResolveStoredMediaUrls::class,
             'sanitize.parent.input' => SanitizeParentInput::class,
         ]);
     })

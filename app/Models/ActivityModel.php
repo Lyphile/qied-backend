@@ -27,7 +27,7 @@ class ActivityModel extends Model
     protected function casts(): array
     {
         return [
-            'activity_date' => 'date',
+            'activity_date' => 'date:Y-m-d',
             'start_time' => 'string',
             'end_time' => 'string',
         ];

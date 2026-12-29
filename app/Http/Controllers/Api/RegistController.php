@@ -33,6 +33,7 @@ class RegistController extends Controller
                 'required',
                 'string',
                 'min:8',
+                'max:255',
                 'confirmed',
             ],
         ]);

@@ -36,12 +36,16 @@ Route::middleware('sanitize.parent.input')->group(function () {
     Route::post('/password/forgot/verify-code', [ForgotPasswordController::class, 'verifyCode']);
     Route::post('/password/forgot/reset', [ForgotPasswordController::class, 'resetPassword']);
 });
-Route::post('/employee/login', [EmployeeLoginController::class, 'login']);
+Route::post('/employee/login', [EmployeeLoginController::class, 'login'])
+    ->middleware('sanitize.parent.input');
 Route::get('/private-files', [SensitiveFileController::class, 'show'])
     ->middleware('signed')
     ->name('private.files.stream');
+Route::get('/public-files/{path}', [SensitiveFileController::class, 'showPublic'])
+    ->where('path', '.*')
+    ->name('public.files.show');
 
-Route::middleware(['auth:sanctum', 'sanitize.parent.input'])->group(function () {
+Route::middleware(['auth:sanctum', 'sanitize.parent.input', 'resolve.stored.media'])->group(function () {
     Route::get('/private-files/signed-url', [SensitiveFileController::class, 'signedUrl']);
     Route::get('/profile', [ParentController::class, 'profile']);
     Route::patch('/profile', [ParentController::class, 'updateProfile']);
