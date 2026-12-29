@@ -25,17 +25,24 @@ use App\Http\Controllers\Api\ParentPickupController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\PermissionController;
 use App\Http\Controllers\Api\RegistController;
+use App\Http\Controllers\Api\SensitiveFileController;
 use Illuminate\Support\Facades\Route;
 
-Route::post('/register', [RegistController::class, 'register']);
-Route::post('/login', [LoginController::class, 'login']);
-Route::post('/login/security-recovery', [LoginController::class, 'recoverWithSecurityQuestion']);
-Route::post('/password/forgot/send-code', [ForgotPasswordController::class, 'sendCode']);
-Route::post('/password/forgot/verify-code', [ForgotPasswordController::class, 'verifyCode']);
-Route::post('/password/forgot/reset', [ForgotPasswordController::class, 'resetPassword']);
+Route::middleware('sanitize.parent.input')->group(function () {
+    Route::post('/register', [RegistController::class, 'register']);
+    Route::post('/login', [LoginController::class, 'login']);
+    Route::post('/login/security-recovery', [LoginController::class, 'recoverWithSecurityQuestion']);
+    Route::post('/password/forgot/send-code', [ForgotPasswordController::class, 'sendCode']);
+    Route::post('/password/forgot/verify-code', [ForgotPasswordController::class, 'verifyCode']);
+    Route::post('/password/forgot/reset', [ForgotPasswordController::class, 'resetPassword']);
+});
 Route::post('/employee/login', [EmployeeLoginController::class, 'login']);
+Route::get('/private-files', [SensitiveFileController::class, 'show'])
+    ->middleware('signed')
+    ->name('private.files.stream');
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'sanitize.parent.input'])->group(function () {
+    Route::get('/private-files/signed-url', [SensitiveFileController::class, 'signedUrl']);
     Route::get('/profile', [ParentController::class, 'profile']);
     Route::patch('/profile', [ParentController::class, 'updateProfile']);
     Route::post('/profile/photo', [ParentController::class, 'updatePhoto']);
@@ -67,6 +74,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/islamic-progress', [MemorizationController::class, 'islamicProgress']);
     Route::get('/notifications', [NotificationController::class, 'index']);
     Route::get('/chats', [ParentChatController::class, 'index']);
+    Route::get('/chats/unread-count', [ParentChatController::class, 'unreadCount']);
     Route::post('/chats', [ParentChatController::class, 'store']);
     Route::delete('/chats', [ParentChatController::class, 'clear']);
     Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markAsRead']);

@@ -3,16 +3,17 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use App\Models\PaymentModel;
-use App\Models\PaymentHistoryModel;
+use App\Models\ChildModel;
 use App\Models\EmployeeModel;
 use App\Models\EmployeeNotificationModel;
-use App\Models\ChildModel;
+use App\Models\PaymentHistoryModel;
+use App\Models\PaymentModel;
 use App\Services\GeneratorCode;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class PaymentController extends Controller {
+class PaymentController extends Controller
+{
     private function activePaymentsQuery()
     {
         $today = now();
@@ -36,25 +37,26 @@ class PaymentController extends Controller {
         });
     }
 
-    public function create_payment(Request $request) {
+    public function create_payment(Request $request)
+    {
         $validated = $request->validate([
             'nominal' => [
                 'required',
                 'numeric',
-                'min:0'
+                'min:0',
             ],
             'child_code' => [
                 'required',
                 'string',
-                'exists:child,child_code'
-            ]
+                'exists:child,child_code',
+            ],
         ]);
 
         $child = ChildModel::where('child_code', $validated['child_code'])
             ->where('parent_code', $request->user()->parent_code)
             ->firstOrFail();
 
-        $generate = new GeneratorCode();
+        $generate = new GeneratorCode;
         $payment_code = $generate->generateCode('payment_code_seq', 'PYM');
 
         $paymentData = $validated;
@@ -103,11 +105,12 @@ class PaymentController extends Controller {
                         'is_pending' => false,
                     ]);
                 }
+
                 return $payment->fresh(['child.program']);
             }
 
             return PaymentModel::create([
-                'payment_code' => (new GeneratorCode())->generateCode('payment_code_seq', 'PYM'),
+                'payment_code' => (new GeneratorCode)->generateCode('payment_code_seq', 'PYM'),
                 'child_code' => $child->child_code,
                 'nominal' => 2000000,
                 'payment_category' => 'initial_fee',
@@ -125,20 +128,21 @@ class PaymentController extends Controller {
         return response()->json($payment, 200);
     }
 
-    public function fill_payment(Request $request, PaymentModel $payment) {
+    public function fill_payment(Request $request, PaymentModel $payment)
+    {
         $validated = $request->validate([
             'payment_method' => [
                 'required',
-                'string'
+                'string',
             ],
             'payment_proof' => [
                 'required',
                 'image',
                 'mimes:jpg,jpeg,png',
-                'max:2048'
+                'max:2048',
             ],
             'payment_type' => ['required', 'in:full,installment'],
-            'installment_count' => ['nullable', 'integer', 'in:2,3,4'],
+            'installment_count' => ['nullable', 'integer', 'in:2,4'],
             'installment_number' => ['nullable', 'integer', 'min:1', 'max:4'],
         ]);
 
@@ -149,7 +153,7 @@ class PaymentController extends Controller {
         $child = ChildModel::where('child_code', $payment->child_code)
             ->where('parent_code', $request->user()->parent_code)
             ->first();
-        if (!$child) {
+        if (! $child) {
             return response()->json(['message' => 'Pembayaran tidak ditemukan.'], 404);
         }
         if ($payment->status === 'waiting_verification') {
@@ -170,7 +174,7 @@ class PaymentController extends Controller {
         }
 
         $description = json_decode($payment->description ?? '{}', true);
-        if (!is_array($description)) {
+        if (! is_array($description)) {
             $description = [];
         }
         $previousPaymentType = $description['payment_type'] ?? null;
@@ -236,7 +240,7 @@ class PaymentController extends Controller {
             'child_code' => $child->getAttribute('child_code'),
             'nominal' => $payment->nominal,
             'payment_method' => $validated['payment_method'],
-            'payment_proof' => $request->file('payment_proof')->store('photo/payment_proof','public'),
+            'payment_proof' => $request->file('payment_proof')->store('photo/payment_proof', 'local'),
             'is_pay' => false,
             'is_pending' => true,
             'status' => 'waiting_verification',
@@ -269,7 +273,7 @@ class PaymentController extends Controller {
             EmployeeNotificationModel::create([
                 'employee_code' => $employee->employee_code,
                 'title' => 'Pembayaran Masuk',
-                  'message' => 'Pembayaran dari ' . $childName . ' menunggu verifikasi.',
+                'message' => 'Pembayaran dari '.$childName.' menunggu verifikasi.',
                 'type' => 'payment',
             ]);
         }
@@ -277,22 +281,24 @@ class PaymentController extends Controller {
         return response()->json(['message' => 'Bukti pembayaran berhasil dikirim.'], 200);
     }
 
-    public function confirmPayment(PaymentModel $payment) {
+    public function confirmPayment(PaymentModel $payment)
+    {
         $payment->update([
             'is_pay' => true,
-            'is_pending' => false
+            'is_pending' => false,
         ]);
 
         return response('', 201);
     }
 
-    public function get_payments(Request $request) {
+    public function get_payments(Request $request)
+    {
         $user = $request->user();
 
         $payments = $this->activePaymentsQuery()->with(['child.program'])
-            ->whereHas('child', function($query) use ($user) {
-            $query->where('parent_code', $user->parent_code);
-        })->latest()->get();
+            ->whereHas('child', function ($query) use ($user) {
+                $query->where('parent_code', $user->parent_code);
+            })->latest()->get();
 
         return response()->json($payments);
     }

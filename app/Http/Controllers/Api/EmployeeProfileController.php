@@ -25,11 +25,12 @@ class EmployeeProfileController extends Controller
                 'required',
                 'email',
                 'max:255',
-                'unique:employee,email,' . $employee->employee_code . ',employee_code',
+                'unique:employee,email,'.$employee->employee_code.',employee_code',
             ],
             'birth_date' => ['nullable', 'date'],
             'gender' => ['nullable', 'in:Laki-laki,Perempuan'],
             'phone' => ['nullable', 'string', 'max:30'],
+            'experience_description' => ['nullable', 'string'],
         ]);
         $employee->update($data);
 
@@ -40,8 +41,11 @@ class EmployeeProfileController extends Controller
     {
         $request->validate(['photo' => ['required', 'image', 'mimes:jpg,jpeg,png', 'max:2048']]);
         $employee = $request->user();
-        if ($employee->photo) Storage::disk('public')->delete($employee->photo);
-        $employee->update(['photo' => $request->file('photo')->store('photos/employees', 'public')]);
+        if ($employee->photo) {
+            Storage::disk('public')->delete($employee->photo);
+        }
+        $employee->update(['photo' => $request->file('photo')->store('photos/employees', 'local')]);
+
         return response()->json($this->profileData($employee->fresh()));
     }
 
@@ -63,18 +67,19 @@ class EmployeeProfileController extends Controller
         ]);
         $employee = $request->user();
 
-        if (!Hash::check($validated['current_password'], $employee->password)) {
+        if (! Hash::check($validated['current_password'], $employee->password)) {
             return response()->json(['message' => 'Kata sandi saat ini salah.'], 422);
         }
 
         $employee->update(['password' => $validated['password']]);
+
         return response()->json(['message' => 'Kata sandi berhasil diperbarui.']);
     }
 
     public function toggleTwoFactor(Request $request)
     {
         $employee = $request->user();
-        $employee->update(['two_factor_enabled' => !((bool) ($employee->two_factor_enabled ?? false))]);
+        $employee->update(['two_factor_enabled' => ! ((bool) ($employee->two_factor_enabled ?? false))]);
 
         return response()->json(['two_factor_enabled' => (bool) $employee->two_factor_enabled]);
     }
@@ -83,10 +88,11 @@ class EmployeeProfileController extends Controller
     {
         $request->validate(['password' => ['required', 'string']]);
         $employee = $request->user();
-        if (!Hash::check($request->password, $employee->password)) {
+        if (! Hash::check($request->password, $employee->password)) {
             return response()->json(['message' => 'Kata sandi saat ini salah.'], 422);
         }
         $employee->forceFill(['email_verified_at' => now()])->save();
+
         return response()->json(['email_verified' => true]);
     }
 
@@ -112,6 +118,7 @@ class EmployeeProfileController extends Controller
     public function logoutAll(Request $request)
     {
         $request->user()->tokens()->delete();
+
         return response()->json(['message' => 'Semua perangkat berhasil dikeluarkan.']);
     }
 
@@ -128,6 +135,7 @@ class EmployeeProfileController extends Controller
         }
 
         $session->delete();
+
         return response()->json(['message' => 'Perangkat berhasil dikeluarkan.']);
     }
 
@@ -168,6 +176,7 @@ class EmployeeProfileController extends Controller
             'gender' => $employee->gender,
             'role' => $employee->role,
             'photo' => $employee->photo,
+            'experience_description' => $employee->experience_description,
         ];
     }
 

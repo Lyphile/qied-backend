@@ -156,9 +156,9 @@ class ChildRegistController extends Controller
             $childData = $validated['child'];
             $childData['child_code'] = $generator->generateCode('child_code_seq', 'CHD');
             $childData['parent_code'] = $parentCode;
-            $childData['photo'] = $request->file('child.photo')->store('photos/children', 'public');
-            $childData['birth_certificate'] = $request->file('child.birth_certificate')->store('document/birth_certificate', 'public');
-            $childData['family_card'] = $request->file('child.family_card')->store('document/family_card', 'public');
+            $childData['photo'] = $request->file('child.photo')->store('photos/children', 'local');
+            $childData['birth_certificate'] = $request->file('child.birth_certificate')->store('document/birth_certificate', 'local');
+            $childData['family_card'] = $request->file('child.family_card')->store('document/family_card', 'local');
 
             $child = ChildModel::create($childData);
 
@@ -166,7 +166,7 @@ class ChildRegistController extends Controller
             $healthData['health_code'] = $generator->generateCode('health_code_seq', 'HLT');
             $healthData['child_code'] = $childData['child_code'];
             if ($request->hasFile('health.doctor_note')) {
-                $healthData['doctor_note'] = $request->file('health.doctor_note')->store('document/doctor_note', 'public');
+                $healthData['doctor_note'] = $request->file('health.doctor_note')->store('document/doctor_note', 'local');
             }
             $child->health()->create($healthData);
 
@@ -181,7 +181,7 @@ class ChildRegistController extends Controller
                 $pickupData['photo'] = $previousPickup->photo;
             } else {
                 $pickupData['photo'] = $request->hasFile('pickup.photo')
-                    ? $request->file('pickup.photo')->store('photo/pickup', 'public')
+                    ? $request->file('pickup.photo')->store('photo/pickup', 'local')
                     : '';
             }
             $child->pickup()->create($pickupData);

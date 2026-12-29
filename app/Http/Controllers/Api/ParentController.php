@@ -49,11 +49,11 @@ class ParentController extends Controller
 
         $parent = $request->user();
         if ($parent->photo) {
-            Storage::disk('public')->delete($parent->photo);
+            Storage::disk('local')->delete($parent->photo);
         }
 
         $parent->update([
-            'photo' => $request->file('photo')->store('photos/parents', 'public'),
+            'photo' => $request->file('photo')->store('photos/parents', 'local'),
         ]);
 
         return response()->json([
@@ -69,7 +69,7 @@ class ParentController extends Controller
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
-        if (!Hash::check($validated['current_password'], $request->user()->password)) {
+        if (! Hash::check($validated['current_password'], $request->user()->password)) {
             return response()->json(['message' => 'Password saat ini tidak sesuai.'], 422);
         }
 
@@ -81,18 +81,21 @@ class ParentController extends Controller
     public function logoutAllDevices(Request $request)
     {
         $request->user()->tokens()->delete();
+
         return response()->json(['message' => 'Semua perangkat berhasil dikeluarkan.']);
     }
 
     public function logout(Request $request)
     {
         $request->user()->currentAccessToken()?->delete();
+
         return response()->json(['message' => 'Berhasil keluar dari perangkat ini.']);
     }
 
     public function security(Request $request)
     {
         $parent = $request->user();
+
         return response()->json([
             'email_verified' => $parent->email_verified_at !== null,
             'phone_verified' => $parent->phone_verified_at !== null,
@@ -111,7 +114,7 @@ class ParentController extends Controller
             'answer' => ['required', 'string', 'min:2', 'max:255'],
         ]);
 
-        if (!Hash::check($validated['current_password'], $request->user()->password)) {
+        if (! Hash::check($validated['current_password'], $request->user()->password)) {
             return response()->json(['message' => 'Password saat ini tidak sesuai.'], 422);
         }
 
@@ -128,6 +131,7 @@ class ParentController extends Controller
     public function sessions(Request $request)
     {
         $currentId = explode('|', (string) $request->bearerToken())[0] ?? null;
+
         return response()->json($request->user()->tokens()->latest()->get()->map(fn ($token) => [
             'id' => $token->id,
             'name' => $token->name ?: 'Perangkat',
@@ -140,27 +144,30 @@ class ParentController extends Controller
     public function revokeSession(Request $request, int $token)
     {
         $request->user()->tokens()->whereKey($token)->delete();
+
         return response()->json(['message' => 'Perangkat berhasil dikeluarkan.']);
     }
 
     public function toggleTwoFactor(Request $request)
     {
         $validated = $request->validate(['current_password' => ['required', 'string']]);
-        if (!Hash::check($validated['current_password'], $request->user()->password)) {
+        if (! Hash::check($validated['current_password'], $request->user()->password)) {
             return response()->json(['message' => 'Password saat ini tidak sesuai.'], 422);
         }
         $parent = $request->user();
-        $parent->update(['two_factor_enabled' => !$parent->two_factor_enabled]);
+        $parent->update(['two_factor_enabled' => ! $parent->two_factor_enabled]);
+
         return response()->json(['two_factor_enabled' => (bool) $parent->two_factor_enabled]);
     }
 
     public function verifyAccount(Request $request)
     {
         $validated = $request->validate(['current_password' => ['required', 'string']]);
-        if (!Hash::check($validated['current_password'], $request->user()->password)) {
+        if (! Hash::check($validated['current_password'], $request->user()->password)) {
             return response()->json(['message' => 'Password saat ini tidak sesuai.'], 422);
         }
         $request->user()->update(['email_verified_at' => now(), 'phone_verified_at' => now()]);
+
         return response()->json(['message' => 'Akun berhasil diverifikasi.']);
     }
 

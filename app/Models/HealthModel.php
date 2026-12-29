@@ -7,16 +7,21 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class HealthModel extends Model {
+class HealthModel extends Model
+{
     use HasFactory;
 
     protected $table = 'health';
+
     protected $primaryKey = 'health_code';
+
     public $incrementing = false;
+
     protected $keyType = 'string';
 
-    public function child(): BelongsTo {
-        return $this->belongsTo(ChildModel::class,'child_code');
+    public function child(): BelongsTo
+    {
+        return $this->belongsTo(ChildModel::class, 'child_code');
     }
 
     protected $fillable = [
@@ -26,12 +31,17 @@ class HealthModel extends Model {
         'food_allergies',
         'drug_allergies',
         'disease_history',
-        'doctor_note'
+        'doctor_note',
     ];
 
-    protected function casts(): array {
+    protected function casts(): array
+    {
         return [
-            'doctor_note' => 'string'
+            'blood_type' => 'encrypted',
+            'food_allergies' => 'encrypted',
+            'drug_allergies' => 'encrypted',
+            'disease_history' => 'encrypted',
+            'doctor_note' => 'encrypted',
         ];
     }
 }

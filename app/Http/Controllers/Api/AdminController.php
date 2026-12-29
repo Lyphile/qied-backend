@@ -3,21 +3,23 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\ChatMessageModel;
+use App\Models\AdminRecentActivityModel;
 use App\Models\AttendanceModel;
+use App\Models\BlogModel;
+use App\Models\ChatMessageModel;
 use App\Models\ChildModel;
 use App\Models\PermissionModel;
 use App\Models\PickupModel;
 use App\Models\PickupRecordModel;
-use App\Models\BlogModel;
-use App\Models\AdminRecentActivityModel;
-use App\Services\ParentNotificationService;
 use App\Services\EmployeeNotificationService;
+use App\Services\ParentNotificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
-class AdminController extends Controller {
-    public function storeBlog(Request $request) {
+class AdminController extends Controller
+{
+    public function storeBlog(Request $request)
+    {
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:150'],
             'content' => ['required', 'string'],
@@ -39,26 +41,32 @@ class AdminController extends Controller {
         return response()->json($blog, 201);
     }
 
-    public function blogs() {
+    public function blogs()
+    {
         return response()->json(BlogModel::latest('published_at')->latest()->get());
     }
 
-    public function updateBlog(Request $request, BlogModel $blog) {
+    public function updateBlog(Request $request, BlogModel $blog)
+    {
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:150'],
             'content' => ['required', 'string'],
             'cover_photo' => ['nullable', 'image', 'max:5120'],
         ]);
         if ($request->hasFile('cover_photo')) {
-            if ($blog->cover_photo) Storage::disk('public')->delete($blog->cover_photo);
+            if ($blog->cover_photo) {
+                Storage::disk('public')->delete($blog->cover_photo);
+            }
             $validated['cover_photo'] = $request->file('cover_photo')->store('blogs', 'public');
         }
         $validated['summary'] = mb_substr($validated['content'], 0, 160);
         $blog->update($validated);
+
         return response()->json($blog->fresh());
     }
 
-    public function deleteBlog(BlogModel $blog) {
+    public function deleteBlog(BlogModel $blog)
+    {
         $coverPhoto = $blog->cover_photo;
         $blog->delete();
         if ($coverPhoto) {
@@ -68,7 +76,8 @@ class AdminController extends Controller {
         return response()->json(['deleted' => true]);
     }
 
-    public function children() {
+    public function children()
+    {
         return response()->json(
             ChildModel::with(['program', 'health', 'parent', 'pickup'])
                 ->orderBy('child_name')
@@ -76,7 +85,8 @@ class AdminController extends Controller {
         );
     }
 
-    public function storeAttendance(Request $request) {
+    public function storeAttendance(Request $request)
+    {
         $validated = $request->validate([
             'child_code' => ['required', 'string', 'exists:child,child_code'],
             'attendance_date' => ['required', 'date'],
@@ -99,12 +109,15 @@ class AdminController extends Controller {
         return response()->json($attendance, 201);
     }
 
-    public function attendance(Request $request) {
+    public function attendance(Request $request)
+    {
         $date = $request->date('date')?->toDateString() ?? today()->toDateString();
+
         return response()->json(AttendanceModel::whereDate('attendance_date', $date)->get());
     }
 
-    public function exportAttendance(Request $request) {
+    public function exportAttendance(Request $request)
+    {
         $validated = $request->validate([
             'range' => ['required', 'in:1 minggu terakhir,1 bulan terakhir,6 bulan terakhir,1 tahun terakhir'],
             'format' => ['required', 'in:PDF,Excel'],
@@ -132,7 +145,7 @@ class AdminController extends Controller {
         if ($validated['format'] === 'PDF') {
             return response($this->buildAttendancePdfReport($records, $validated['range']), 200, [
                 'Content-Type' => 'application/pdf',
-                'Content-Disposition' => 'attachment; filename="laporan-absensi-' . now()->format('YmdHis') . '.pdf"',
+                'Content-Disposition' => 'attachment; filename="laporan-absensi-'.now()->format('YmdHis').'.pdf"',
             ]);
         }
 
@@ -149,10 +162,11 @@ class AdminController extends Controller {
                 ]);
             }
             fclose($output);
-        }, 'laporan-absensi-' . now()->format('YmdHis') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }, 'laporan-absensi-'.now()->format('YmdHis').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    private function buildAttendancePdfReport($records, string $range): string {
+    private function buildAttendancePdfReport($records, string $range): string
+    {
         $days = match ($range) {
             '1 minggu terakhir' => 7,
             '1 bulan terakhir' => 30,
@@ -161,8 +175,8 @@ class AdminController extends Controller {
         };
         $lines = [
             'LAPORAN ABSENSI ANAK DAYCARE',
-            'Rentang: ' . now()->subDays($days - 1)->format('d/m/Y') . ' - ' . now()->format('d/m/Y'),
-            'Dibuat: ' . now()->format('d/m/Y H:i'),
+            'Rentang: '.now()->subDays($days - 1)->format('d/m/Y').' - '.now()->format('d/m/Y'),
+            'Dibuat: '.now()->format('d/m/Y H:i'),
             '',
             'Kode Anak | Nama Anak | Orang Tua | Tanggal | Status',
         ];
@@ -190,19 +204,21 @@ class AdminController extends Controller {
         foreach ($pages as $pageLines) {
             $content = "BT\n/F1 10 Tf\n40 750 Td\n";
             foreach ($pageLines as $index => $line) {
-                if ($index > 0) $content .= "0 -16 Td\n";
-                $content .= '(' . $this->escapePdfText($line) . ") Tj\n";
+                if ($index > 0) {
+                    $content .= "0 -16 Td\n";
+                }
+                $content .= '('.$this->escapePdfText($line).") Tj\n";
             }
             $content .= "ET\n";
             $contentObject = $objectNumber++;
             $pageObject = $objectNumber++;
-            $objects[$contentObject] = "<< /Length " . strlen($content) . " >>\nstream\n{$content}endstream";
-            $objects[$pageObject] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {$contentObject} 0 R /Resources << /Font << /F1 " . (3 + (count($pages) * 2)) . " 0 R >> >> >>";
-            $pageReferences[] = $pageObject . ' 0 R';
+            $objects[$contentObject] = '<< /Length '.strlen($content)." >>\nstream\n{$content}endstream";
+            $objects[$pageObject] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {$contentObject} 0 R /Resources << /Font << /F1 ".(3 + (count($pages) * 2)).' 0 R >> >> >>';
+            $pageReferences[] = $pageObject.' 0 R';
         }
         $fontObject = 3 + (count($pages) * 2);
         $objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
-        $objects[2] = '<< /Type /Pages /Kids [' . implode(' ', $pageReferences) . '] /Count ' . count($pageReferences) . ' >>';
+        $objects[2] = '<< /Type /Pages /Kids ['.implode(' ', $pageReferences).'] /Count '.count($pageReferences).' >>';
         $objects[$fontObject] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
         ksort($objects);
         $pdf = "%PDF-1.4\n";
@@ -212,16 +228,17 @@ class AdminController extends Controller {
             $pdf .= "{$number} 0 obj\n{$object}\nendobj\n";
         }
         $xrefOffset = strlen($pdf);
-        $pdf .= "xref\n0 " . (count($objects) + 1) . "\n0000000000 65535 f \n";
+        $pdf .= "xref\n0 ".(count($objects) + 1)."\n0000000000 65535 f \n";
         for ($number = 1; $number <= count($objects); $number++) {
             $pdf .= sprintf("%010d 00000 n \n", $offsets[$number]);
         }
-        $pdf .= "trailer\n<< /Size " . (count($objects) + 1) . " /Root 1 0 R >>\nstartxref\n{$xrefOffset}\n%%EOF";
+        $pdf .= "trailer\n<< /Size ".(count($objects) + 1)." /Root 1 0 R >>\nstartxref\n{$xrefOffset}\n%%EOF";
 
         return $pdf;
     }
 
-    public function lastActivities() {
+    public function lastActivities()
+    {
         AdminRecentActivityModel::purgeExpired();
         $activities = AdminRecentActivityModel::latest()->limit(20)->get();
         $permissionCodes = $activities
@@ -244,7 +261,7 @@ class AdminController extends Controller {
                 ? $permissions->get($activity->source_id)
                 : $pickups->get($activity->source_id);
 
-            if (!$data) {
+            if (! $data) {
                 return null;
             }
 
@@ -258,9 +275,10 @@ class AdminController extends Controller {
         return response()->json($feed->take(5));
     }
 
-    public function dashboard() {
+    public function dashboard()
+    {
         return response()->json([
-            'total_children' => \App\Models\ChildModel::count(),
+            'total_children' => ChildModel::count(),
             'pending_permissions' => PermissionModel::whereDate('created_at', today())
                 ->where('status', 'pending')->count(),
             'pending_pickups' => PickupRecordModel::whereDate('pickup_date', today())
@@ -274,7 +292,8 @@ class AdminController extends Controller {
         ]);
     }
 
-    public function permissions(Request $request) {
+    public function permissions(Request $request)
+    {
         $validated = $request->validate([
             'status' => ['nullable', 'in:pending,accepted,rejected'],
             'search' => ['nullable', 'string'],
@@ -294,7 +313,8 @@ class AdminController extends Controller {
         return response()->json($permissions);
     }
 
-    public function reviewPermission(Request $request, PermissionModel $permission) {
+    public function reviewPermission(Request $request, PermissionModel $permission)
+    {
         $validated = $request->validate([
             'status' => ['required', 'in:accepted,rejected'],
             'review_note' => ['nullable', 'string', 'max:1000'],
@@ -305,7 +325,7 @@ class AdminController extends Controller {
         $accepted = $validated['status'] === 'accepted';
         ParentNotificationService::personal(
             $permission->child,
-            "Pengajuan izin {$childName} " . ($accepted ? 'diterima' : 'ditolak'),
+            "Pengajuan izin {$childName} ".($accepted ? 'diterima' : 'ditolak'),
             $accepted
                 ? "Pengajuan izin untuk {$childName} telah disetujui. Anak mendapatkan izin sesuai yang diajukan."
                 : ($validated['review_note'] ?? 'Pengajuan izin ditolak.'),
@@ -321,8 +341,8 @@ class AdminController extends Controller {
 
         EmployeeNotificationService::notifyRole(
             'activity',
-            'Perizinan ' . ($accepted ? 'Diterima' : 'Ditolak'),
-            "Perizinan {$childName} telah " . ($accepted ? 'diterima.' : 'ditolak.'),
+            'Perizinan '.($accepted ? 'Diterima' : 'Ditolak'),
+            "Perizinan {$childName} telah ".($accepted ? 'diterima.' : 'ditolak.'),
             'permission_review',
         );
 
@@ -332,7 +352,8 @@ class AdminController extends Controller {
         ]);
     }
 
-    public function exportPermissions(Request $request) {
+    public function exportPermissions(Request $request)
+    {
         $range = $request->string('range')->toString();
         $days = match ($range) {
             '1 minggu terakhir' => 7,
@@ -354,7 +375,7 @@ class AdminController extends Controller {
         if (strtoupper($request->string('format')->toString()) === 'PDF') {
             return response($this->buildPermissionPdfReport($permissions), 200, [
                 'Content-Type' => 'application/pdf',
-                'Content-Disposition' => 'attachment; filename="laporan-perizinan-' . now()->format('YmdHis') . '.pdf"',
+                'Content-Disposition' => 'attachment; filename="laporan-perizinan-'.now()->format('YmdHis').'.pdf"',
             ]);
         }
 
@@ -374,13 +395,14 @@ class AdminController extends Controller {
                 ]);
             }
             fclose($output);
-        }, 'laporan-perizinan-' . now()->format('YmdHis') . '.csv', ['Content-Type' => 'text/csv']);
+        }, 'laporan-perizinan-'.now()->format('YmdHis').'.csv', ['Content-Type' => 'text/csv']);
     }
 
-    private function buildPermissionPdfReport($permissions): string {
+    private function buildPermissionPdfReport($permissions): string
+    {
         $lines = [
             'LAPORAN PERIZINAN DAYCARE',
-            'Dibuat: ' . now()->format('d/m/Y H:i'),
+            'Dibuat: '.now()->format('d/m/Y H:i'),
             '',
             'Kode | Anak | Orang Tua | Kategori | Status | Alasan Penolakan | Tanggal',
         ];
@@ -398,26 +420,30 @@ class AdminController extends Controller {
         }
 
         $pages = array_chunk($lines, 42);
-        if ($pages === []) $pages = [['LAPORAN PERIZINAN DAYCARE', 'Tidak ada perizinan.']];
+        if ($pages === []) {
+            $pages = [['LAPORAN PERIZINAN DAYCARE', 'Tidak ada perizinan.']];
+        }
         $objects = [];
         $pageReferences = [];
         $objectNumber = 3;
         foreach ($pages as $pageLines) {
             $content = "BT\n/F1 10 Tf\n40 750 Td\n";
             foreach ($pageLines as $index => $line) {
-                if ($index > 0) $content .= "0 -16 Td\n";
-                $content .= '(' . $this->escapePdfText($line) . ") Tj\n";
+                if ($index > 0) {
+                    $content .= "0 -16 Td\n";
+                }
+                $content .= '('.$this->escapePdfText($line).") Tj\n";
             }
             $content .= "ET\n";
             $contentObject = $objectNumber++;
             $pageObject = $objectNumber++;
-            $objects[$contentObject] = "<< /Length " . strlen($content) . " >>\nstream\n{$content}endstream";
-            $objects[$pageObject] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {$contentObject} 0 R /Resources << /Font << /F1 " . (3 + (count($pages) * 2)) . " 0 R >> >> >>";
-            $pageReferences[] = $pageObject . ' 0 R';
+            $objects[$contentObject] = '<< /Length '.strlen($content)." >>\nstream\n{$content}endstream";
+            $objects[$pageObject] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {$contentObject} 0 R /Resources << /Font << /F1 ".(3 + (count($pages) * 2)).' 0 R >> >> >>';
+            $pageReferences[] = $pageObject.' 0 R';
         }
         $fontObject = 3 + (count($pages) * 2);
         $objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
-        $objects[2] = '<< /Type /Pages /Kids [' . implode(' ', $pageReferences) . '] /Count ' . count($pageReferences) . ' >>';
+        $objects[2] = '<< /Type /Pages /Kids ['.implode(' ', $pageReferences).'] /Count '.count($pageReferences).' >>';
         $objects[$fontObject] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
         ksort($objects);
         $pdf = "%PDF-1.4\n";
@@ -427,18 +453,24 @@ class AdminController extends Controller {
             $pdf .= "{$number} 0 obj\n{$object}\nendobj\n";
         }
         $xrefOffset = strlen($pdf);
-        $pdf .= "xref\n0 " . (count($objects) + 1) . "\n0000000000 65535 f \n";
-        for ($number = 1; $number <= count($objects); $number++) $pdf .= sprintf("%010d 00000 n \n", $offsets[$number]);
-        $pdf .= "trailer\n<< /Size " . (count($objects) + 1) . " /Root 1 0 R >>\nstartxref\n{$xrefOffset}\n%%EOF";
+        $pdf .= "xref\n0 ".(count($objects) + 1)."\n0000000000 65535 f \n";
+        for ($number = 1; $number <= count($objects); $number++) {
+            $pdf .= sprintf("%010d 00000 n \n", $offsets[$number]);
+        }
+        $pdf .= "trailer\n<< /Size ".(count($objects) + 1)." /Root 1 0 R >>\nstartxref\n{$xrefOffset}\n%%EOF";
+
         return $pdf;
     }
 
-    private function escapePdfText(string $text): string {
+    private function escapePdfText(string $text): string
+    {
         $text = iconv('UTF-8', 'Windows-1252//TRANSLIT//IGNORE', $text) ?: $text;
+
         return str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $text);
     }
 
-    public function pickups(Request $request) {
+    public function pickups(Request $request)
+    {
         $validated = $request->validate([
             'status' => ['nullable', 'in:pending,picked_up'],
             'date' => ['nullable', 'date'],
@@ -489,6 +521,7 @@ class AdminController extends Controller {
 
         return response()->json($records->map(function ($record) {
             $pickup = $record->pickup;
+
             return [
                 'pickup_code' => $pickup?->pickup_code,
                 'child_code' => $record->child_code,
@@ -506,7 +539,8 @@ class AdminController extends Controller {
         })->values());
     }
 
-    public function markPickedUp(Request $request, PickupModel $pickup) {
+    public function markPickedUp(Request $request, PickupModel $pickup)
+    {
         $record = PickupRecordModel::updateOrCreate(
             [
                 'pickup_code' => $pickup->pickup_code,
@@ -538,7 +572,8 @@ class AdminController extends Controller {
         return response()->json(['message' => 'Anak berhasil ditandai sudah dijemput.', 'data' => $record]);
     }
 
-    public function chats(Request $request) {
+    public function chats(Request $request)
+    {
         $validated = $request->validate(['parent_code' => ['nullable', 'string']]);
 
         $messages = ChatMessageModel::with(['parent.child', 'employee'])
@@ -554,7 +589,8 @@ class AdminController extends Controller {
         return response()->json($messages);
     }
 
-    public function sendChat(Request $request) {
+    public function sendChat(Request $request)
+    {
         $validated = $request->validate([
             'parent_code' => ['required', 'string', 'exists:parent,parent_code'],
             'message' => ['nullable', 'string', 'max:5000', 'required_without:photo'],
@@ -562,7 +598,7 @@ class AdminController extends Controller {
         ]);
 
         $photo = $request->hasFile('photo')
-            ? $request->file('photo')->store('photos/chat', 'public')
+            ? $request->file('photo')->store('photos/chat', 'local')
             : null;
 
         $message = ChatMessageModel::create([
@@ -571,19 +607,28 @@ class AdminController extends Controller {
             'sender_type' => 'employee',
             'message' => $validated['message'] ?? '',
             'photo' => $photo,
-            'is_read' => true,
+            'is_read' => false,
         ]);
 
         return response()->json($message->load('employee'), 201);
     }
 
-    public function markChatRead(Request $request, ChatMessageModel $message) {
+    public function markChatRead(Request $request, ChatMessageModel $message)
+    {
         $message->update(['is_read' => true]);
+
         return response()->json(['message' => 'Pesan ditandai sudah dibaca.']);
     }
 
-    public function clearChat(string $parentCode) {
-        ChatMessageModel::where('parent_code', $parentCode)->update(['admin_hidden_at' => now(), 'is_read' => true]);
+    public function clearChat(string $parentCode)
+    {
+        ChatMessageModel::where('parent_code', $parentCode)->update([
+            'message' => '',
+            'photo' => null,
+            'admin_hidden_at' => now(),
+            'is_read' => true,
+        ]);
+
         return response()->json(['message' => 'Riwayat chat berhasil dibersihkan.']);
     }
 }

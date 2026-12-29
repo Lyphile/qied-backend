@@ -1,10 +1,12 @@
 <?php
 
+use App\Http\Middleware\EnsureEmployeeRole;
+use App\Http\Middleware\SanitizeParentInput;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
-use Illuminate\Console\Scheduling\Schedule;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -20,7 +22,8 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-            'employee.role' => \App\Http\Middleware\EnsureEmployeeRole::class,
+            'employee.role' => EnsureEmployeeRole::class,
+            'sanitize.parent.input' => SanitizeParentInput::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -13,9 +13,16 @@ class ParentChatController extends Controller
         $messages = ChatMessageModel::with('employee')
             ->where('parent_code', $request->user()->parent_code)
             ->oldest()->get();
+        ChatMessageModel::where('parent_code', $request->user()->parent_code)
+            ->where('sender_type', 'employee')
+            ->where('is_read', false)
+            ->update(['is_read' => true]);
         $messages->each(function ($message) {
-            if ($message->parent_hidden_at !== null) $message->message = '';
+            if ($message->parent_hidden_at !== null) {
+                $message->message = '';
+            }
         });
+
         return response()->json($messages);
     }
 
@@ -28,7 +35,7 @@ class ParentChatController extends Controller
         ]);
 
         $photo = $request->hasFile('photo')
-            ? $request->file('photo')->store('photos/chat', 'public')
+            ? $request->file('photo')->store('photos/chat', 'local')
             : null;
 
         return response()->json(ChatMessageModel::create([
@@ -44,7 +51,23 @@ class ParentChatController extends Controller
     public function clear(Request $request)
     {
         ChatMessageModel::where('parent_code', $request->user()->parent_code)
-            ->update(['parent_hidden_at' => now(), 'is_read' => true]);
+            ->update([
+                'message' => '',
+                'photo' => null,
+                'parent_hidden_at' => now(),
+                'is_read' => true,
+            ]);
+
         return response()->json(['message' => 'Seluruh pesan berhasil dibersihkan.']);
+    }
+
+    public function unreadCount(Request $request)
+    {
+        $count = ChatMessageModel::where('parent_code', $request->user()->parent_code)
+            ->where('sender_type', 'employee')
+            ->where('is_read', false)
+            ->count();
+
+        return response()->json(['count' => $count]);
     }
 }

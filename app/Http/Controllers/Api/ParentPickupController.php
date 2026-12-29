@@ -100,7 +100,7 @@ class ParentPickupController extends Controller
 
         $pickupCode = (new GeneratorCode)->generateCode('pickup_code_seq', 'PKP');
         $photo = $request->hasFile('photo')
-            ? $request->file('photo')->store('photos/pickup', 'public')
+            ? $request->file('photo')->store('photos/pickup', 'local')
             : '';
 
         $pickup = PickupModel::create([
@@ -231,31 +231,17 @@ class ParentPickupController extends Controller
         $groupCode = 'PGR-'.Str::uuid()->toString();
 
         foreach ($children as $child) {
-            $target = PickupModel::where('child_code', $child->child_code)
-                ->where('name', $pickup->name)
-                ->where('relationship', $pickup->relationship)
-                ->where('phone', $pickup->phone)
-                ->where('is_history', $pickup->is_history)
-                ->latest('created_at')
-                ->first();
-
-            if (! $target) {
-                $target = PickupModel::create([
-                    'pickup_code' => (new GeneratorCode)
-                        ->generateCode('pickup_code_seq', 'PKP'),
-                    'child_code' => $child->child_code,
-                    'name' => $pickup->name,
-                    'relationship' => $pickup->relationship,
-                    'phone' => $pickup->phone,
-                    'photo' => $pickup->photo,
-                    'is_history' => $pickup->is_history,
-                ]);
-            }
-
-            $record = $this->createTodayRecord($target, $groupCode);
+            $record = $this->createTodayRecordForChild(
+                $pickup,
+                $child->child_code,
+                $groupCode,
+            );
             $this->recordAdminActivity($record);
             $this->keepLatestPickupRecords($child->child_code);
-            $pickups[] = $this->formatPickup($target, $record);
+            $pickups[] = array_merge(
+                $this->formatPickup($pickup, $record),
+                ['child_code' => $child->child_code],
+            );
         }
 
         $this->notifyAdminsForPickup($children->pluck('child_name')->values()->all());
@@ -292,6 +278,26 @@ class ParentPickupController extends Controller
             ],
             [
                 'child_code' => $pickup->child_code,
+                'group_code' => $groupCode,
+                'status' => 'pending',
+                'picked_up_at' => null,
+                'verified_by_employee_code' => null,
+            ]
+        );
+    }
+
+    private function createTodayRecordForChild(
+        PickupModel $pickup,
+        string $childCode,
+        ?string $groupCode = null
+    ): PickupRecordModel {
+        return PickupRecordModel::updateOrCreate(
+            [
+                'pickup_code' => $pickup->pickup_code,
+                'pickup_date' => today()->toDateString(),
+                'child_code' => $childCode,
+            ],
+            [
                 'group_code' => $groupCode,
                 'status' => 'pending',
                 'picked_up_at' => null,
