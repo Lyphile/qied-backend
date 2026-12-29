@@ -12,7 +12,15 @@ class ParentController extends Controller
 {
     public function profile(Request $request)
     {
-        return response()->json($request->user());
+        $parent = $request->user();
+        $relationship = $parent->getRawOriginal('relationship');
+
+        if (in_array($relationship, ['N/A', 'Orang Tua', 'Kakak/Abang', 'Wali'], true)) {
+            $parent->relationship = $relationship;
+            $parent->saveQuietly();
+        }
+
+        return response()->json($parent);
     }
 
     public function updateProfile(Request $request)

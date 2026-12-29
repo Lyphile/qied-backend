@@ -2,25 +2,27 @@
 
 namespace App\Http\Controllers\Api;
 
-use Illuminate\Support\Facades\Hash;
 use App\Http\Controllers\Controller;
 use App\Models\ParentModel;
-use Illuminate\Http\Request;
 use App\Services\GeneratorCode;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 
-class RegistController extends Controller {
-    public function register(Request $request) {
+class RegistController extends Controller
+{
+    public function register(Request $request)
+    {
         $validated = $request->validate([
             'name' => [
                 'required',
                 'string',
-                'max:100'
+                'max:100',
             ],
             'email' => [
                 'required',
                 'email',
                 'max:255',
-                'unique:parent,email'
+                'unique:parent,email',
             ],
             'phone' => [
                 'required',
@@ -31,11 +33,11 @@ class RegistController extends Controller {
                 'required',
                 'string',
                 'min:8',
-                'confirmed'
-            ]
+                'confirmed',
+            ],
         ]);
 
-        $generator = new GeneratorCode();
+        $generator = new GeneratorCode;
         $parent_code = $generator->generateCode('parent_code_seq', 'PRT');
 
         $account = ParentModel::create([
@@ -43,11 +45,12 @@ class RegistController extends Controller {
             'name' => $validated['name'],
             'email' => $validated['email'],
             'phone' => $validated['phone'],
-            'password' => Hash::make($validated['password'])
+            'relationship' => 'N/A',
+            'password' => Hash::make($validated['password']),
         ]);
 
         return response()->json([
-            'message' => 'Mengalihkan Anda, tunggu beberapa saat...'
+            'message' => 'Mengalihkan Anda, tunggu beberapa saat...',
         ], 201);
     }
 }
