@@ -56,10 +56,11 @@ class EmployeeLoginThrottleTest extends TestCase
 
         Carbon::setTestNow(Carbon::now()->addSeconds(61));
         $this->login('missing@example.com', 'wrong', '192.0.2.10')->assertUnauthorized();
-        $fifth = $this->login('missing@example.com', 'wrong', '192.0.2.10');
+        $this->login('missing@example.com', 'wrong', '192.0.2.10')->assertUnauthorized();
+        $sixth = $this->login('missing@example.com', 'wrong', '192.0.2.10');
 
-        $fifth->assertTooManyRequests();
-        $this->assertSame(180, $fifth->json('retry_after_seconds'));
+        $sixth->assertTooManyRequests();
+        $this->assertSame(180, $sixth->json('retry_after_seconds'));
     }
 
     public function test_failed_login_from_ip_other_than_last_success_locks_immediately(): void

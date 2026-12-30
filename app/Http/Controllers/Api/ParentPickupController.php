@@ -91,7 +91,13 @@ class ParentPickupController extends Controller
             'name' => ['required', 'string', 'max:100'],
             'relationship' => ['required', 'string', 'max:50'],
             'phone' => ['required', 'string', 'max:20'],
-            'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
+            'photo' => [
+                'required_unless:relationship,Ojek Online',
+                'nullable',
+                'image',
+                'mimes:jpg,jpeg,png',
+                'max:2048',
+            ],
         ]);
 
         $child = ChildModel::where('parent_code', $request->user()->parent_code)

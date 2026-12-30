@@ -50,9 +50,7 @@ class LoginThrottle
         $levelKey = $this->key($scope, 'level', $email, $ip);
         $lockLevel = (int) Cache::get($levelKey, 0);
         $attempts = RateLimiter::hit($attemptKey, self::STATE_TTL_SECONDS);
-        $failureLimit = $ipDiffersFromLastLogin
-            ? 1
-            : ($lockLevel === 0 ? 3 : 2);
+        $failureLimit = $ipDiffersFromLastLogin ? 1 : 3;
 
         if ($attempts < $failureLimit) {
             return null;

@@ -23,7 +23,7 @@ class LoginThrottleTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_lockouts_escalate_after_three_then_two_failed_attempts(): void
+    public function test_each_lockout_level_allows_three_failed_attempts(): void
     {
         $throttle = new LoginThrottle;
 
@@ -34,9 +34,11 @@ class LoginThrottleTest extends TestCase
 
         $this->advanceClock(61);
         $this->assertNull($throttle->recordFailedAttempt('parent', 'parent@example.com', '192.0.2.1', false));
+        $this->assertNull($throttle->recordFailedAttempt('parent', 'parent@example.com', '192.0.2.1', false));
         $this->assertSame(180, $throttle->recordFailedAttempt('parent', 'parent@example.com', '192.0.2.1', false));
 
         $this->advanceClock(181);
+        $this->assertNull($throttle->recordFailedAttempt('parent', 'parent@example.com', '192.0.2.1', false));
         $this->assertNull($throttle->recordFailedAttempt('parent', 'parent@example.com', '192.0.2.1', false));
         $this->assertSame(300, $throttle->recordFailedAttempt('parent', 'parent@example.com', '192.0.2.1', false));
     }

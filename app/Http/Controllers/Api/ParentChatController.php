@@ -20,6 +20,7 @@ class ParentChatController extends Controller
         $messages->each(function ($message) {
             if ($message->parent_hidden_at !== null) {
                 $message->message = '';
+                $message->photo = null;
             }
         });
 
@@ -52,10 +53,7 @@ class ParentChatController extends Controller
     {
         ChatMessageModel::where('parent_code', $request->user()->parent_code)
             ->update([
-                'message' => '',
-                'photo' => null,
                 'parent_hidden_at' => now(),
-                'is_read' => true,
             ]);
 
         return response()->json(['message' => 'Seluruh pesan berhasil dibersihkan.']);

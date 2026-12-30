@@ -625,21 +625,9 @@ class AdminController extends Controller
 
     public function clearChat(string $parentCode)
     {
-        $photoPaths = ChatMessageModel::where('parent_code', $parentCode)
-            ->whereNotNull('photo')
-            ->pluck('photo')
-            ->all();
-
         ChatMessageModel::where('parent_code', $parentCode)->update([
-            'message' => '',
-            'photo' => null,
             'admin_hidden_at' => now(),
-            'is_read' => true,
         ]);
-
-        if ($photoPaths !== []) {
-            Storage::disk('local')->delete($photoPaths);
-        }
 
         return response()->json(['message' => 'Riwayat chat berhasil dibersihkan.']);
     }
